@@ -5,11 +5,16 @@ import { createLogger, type Logger } from "@recall/observability";
 const webEnv = envSchema.pick({
   NODE_ENV: true,
   DATABASE_URL: true,
+  TELEGRAM_BOT_USERNAME: true,
   BETTERSTACK_SOURCE_TOKEN: true,
   BETTERSTACK_INGESTING_HOST: true,
 });
 
 let db: DbHandle | undefined;
+
+export function getBotUsername(): string {
+  return parseEnv(webEnv).TELEGRAM_BOT_USERNAME;
+}
 let logger: Logger | undefined;
 
 /** Lazily created so `next build` never needs runtime secrets. */
