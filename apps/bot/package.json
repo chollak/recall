@@ -10,6 +10,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@recall/ai": "workspace:*",
     "@recall/core": "workspace:*",
     "@recall/db": "workspace:*",
     "@recall/observability": "workspace:*",

@@ -26,6 +26,9 @@ importers:
 
   apps/bot:
     dependencies:
+      '@recall/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@recall/core':
         specifier: workspace:*
         version: link:../../packages/core
