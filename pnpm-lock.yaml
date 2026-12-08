@@ -48,6 +48,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@recall/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@recall/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -128,6 +131,9 @@ importers:
       '@recall/ai':
         specifier: workspace:*
         version: link:../ai
+      '@recall/db':
+        specifier: workspace:*
+        version: link:../db
       linkedom:
         specifier: ^0.18.15
         version: 0.18.15

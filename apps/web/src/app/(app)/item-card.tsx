@@ -5,10 +5,13 @@ export function ItemCard({
   item,
   tags,
   timezone,
+  snippet,
 }: {
   item: Item;
   tags: string[];
   timezone: string;
+  /** Matched fragment, shown on search results. */
+  snippet?: string | undefined;
 }) {
   const domain = domainOf(item.sourceUrl);
   const href = domain ? item.sourceUrl : null;
@@ -37,6 +40,11 @@ export function ItemCard({
         )}
       </h2>
       {item.summary && <p className="mt-1 text-sm text-neutral-600">{item.summary}</p>}
+      {snippet && snippet !== item.summary && (
+        <blockquote className="mt-2 line-clamp-3 border-l-2 border-neutral-200 pl-3 text-sm text-neutral-500">
+          {snippet}
+        </blockquote>
+      )}
       {tags.length > 0 && (
         <ul className="mt-2 flex flex-wrap gap-1.5">
           {tags.map((tag) => (
