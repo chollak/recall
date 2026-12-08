@@ -123,3 +123,21 @@ export async function recordAiCall(
 ): Promise<void> {
   await db.insert(aiCalls).values({ ...record, costUsd: record.costUsd.toFixed(6) });
 }
+
+/** Tag names for a page of items in one query, keyed by item id. */
+export async function listTagsForItems(
+  db: Database,
+  userId: string,
+  itemIds: string[],
+): Promise<Map<string, string[]>> {
+  const result = new Map<string, string[]>();
+  if (itemIds.length === 0) return result;
+  const rows = await db
+    .select({ itemId: itemTags.itemId, name: tags.name })
+    .from(itemTags)
+    .innerJoin(tags, eq(tags.id, itemTags.tagId))
+    .where(and(eq(tags.userId, userId), inArray(itemTags.itemId, itemIds)))
+    .orderBy(asc(tags.name));
+  for (const row of rows) result.set(row.itemId, [...(result.get(row.itemId) ?? []), row.name]);
+  return result;
+}
