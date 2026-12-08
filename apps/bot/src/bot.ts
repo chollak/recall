@@ -58,6 +58,19 @@ export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): 
   bot.use((ctx, next) =>
     runWithContext({ requestId: `tg-${ctx.update.update_id}` }, async () => {
       try {
+        const message = ctx.update.message;
+        logger.info(
+          {
+            update_id: ctx.update.update_id,
+            chat_type: ctx.chat?.type,
+            kind: message
+              ? Object.keys(message).filter(
+                  (k) => !["message_id", "date", "chat", "from"].includes(k),
+                )
+              : Object.keys(ctx.update).filter((k) => k !== "update_id"),
+          },
+          "update received",
+        );
         await next();
       } catch (error) {
         logger.error({ err: error }, "bot update failed");
@@ -77,6 +90,7 @@ export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): 
         await ctx.reply(ok ? TEXT.loginOk : TEXT.loginExpired);
         return;
       }
+      logger.info({ payload: ctx.match ? "unknown" : "none" }, "start command");
       await ctx.reply(TEXT.welcome);
     });
   });
