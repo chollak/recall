@@ -9,6 +9,7 @@ const NAV = [
   { href: "/search", label: "Поиск" },
   { href: "/people", label: "Люди" },
   { href: "/chat", label: "Чат" },
+  { href: "/import", label: "Импорт" },
 ];
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
