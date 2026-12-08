@@ -36,6 +36,7 @@ export async function seedDemoData(
         name: person.name,
         aliases: person.aliases ?? [],
         howMet: person.howMet ?? null,
+        knownDirectly: person.knownDirectly ?? true,
         notes: person.notes,
         tags: [...person.tags, DEMO_TAG],
       })

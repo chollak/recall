@@ -1,0 +1,1 @@
+ALTER TABLE "people" ADD COLUMN "known_directly" boolean DEFAULT true NOT NULL;

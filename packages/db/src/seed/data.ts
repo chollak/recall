@@ -219,6 +219,8 @@ export interface DemoPerson {
   name: string;
   aliases?: string[];
   howMet?: string;
+  /** false: known only through someone else. */
+  knownDirectly?: boolean;
   notes: string;
   tags: string[];
 }
@@ -233,6 +235,7 @@ export const DEMO_PEOPLE: DemoPerson[] = [
   },
   {
     name: "Дилшод Рахимова",
+    knownDirectly: false,
     aliases: ["Дилшод"],
     notes: "Продакт по платежам. Знакома с Азизом.",
     tags: ["финтех", "платежи"],
@@ -246,6 +249,7 @@ export const DEMO_PEOPLE: DemoPerson[] = [
   },
   {
     name: "Нигора Алиева",
+    knownDirectly: false,
     aliases: ["Нигора"],
     notes: "Продакт в Яндексе, подруга Малики.",
     tags: ["продукт"],
@@ -259,6 +263,7 @@ export const DEMO_PEOPLE: DemoPerson[] = [
   },
   {
     name: "Камола Насырова",
+    knownDirectly: false,
     aliases: ["Камола"],
     notes: "Инвестор в ранние стартапы. Знает Дилшод по работе.",
     tags: ["инвестиции", "финтех"],
