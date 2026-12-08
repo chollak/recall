@@ -3,9 +3,10 @@ import type { z } from "zod";
 /** `fast` tags and summarises every item; `smart` answers questions over the base. */
 export type ModelTier = "fast" | "smart";
 
-export const CLAUDE_MODELS = {
-  fast: "claude-haiku-5-5",
-  smart: "claude-sonnet-5-5",
+/** OpenAI text models per tier. Prices are in pricing.ts. */
+export const TEXT_MODELS = {
+  fast: "gpt-6-luna",
+  smart: "gpt-6.2-sol",
 } as const satisfies Record<ModelTier, string>;
 
 export const EMBEDDING_MODEL = "text-embedding-3-small";
