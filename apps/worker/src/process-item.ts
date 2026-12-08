@@ -12,6 +12,7 @@ import {
 } from "@recall/db";
 import { type Logger, withContextFields } from "@recall/observability";
 import type { FetchPage } from "./fetch-page";
+import { indexItem } from "./index-item";
 
 export interface ProcessDeps {
   db: Database;
@@ -63,8 +64,10 @@ export function processItem(deps: ProcessDeps, itemId: string): Promise<ProcessO
           pageTitle,
           existingTags: await listUserTagNames(deps.db, item.userId),
         });
+        // Index before marking ready: a failed embedding retries the whole item.
+        const related = await indexItem(deps, { ...item, ...analysis, text });
         await completeItem(deps.db, item, { ...analysis, cleanText: text });
-        deps.logger.info({ type: item.type, tags: analysis.tags }, "item processed");
+        deps.logger.info({ type: item.type, tags: analysis.tags, related }, "item processed");
         return "ready";
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

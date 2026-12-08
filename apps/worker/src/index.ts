@@ -7,9 +7,10 @@ import {
   processItemJob,
   startQueue,
 } from "@recall/core/queue";
-import { createDb, listStaleNewItemIds, recordAiCall } from "@recall/db";
+import { createDb, listStaleNewItemIds, listUnindexedItems, recordAiCall } from "@recall/db";
 import { createLogger, newRequestId, runWithContext } from "@recall/observability";
 import { createFetchPage } from "./fetch-page";
+import { indexItem } from "./index-item";
 import { PROCESSABLE_TYPES, processItem } from "./process-item";
 
 const env = parseEnv(
@@ -56,6 +57,16 @@ const sweep = setInterval(() => {
       });
       for (const id of ids) await enqueueProcessItem(boss, id);
       if (ids.length) logger.info({ count: ids.length }, "re-queued stale items");
+      // Backfill: items processed before indexing existed, or seeded demo data.
+      for (const item of await listUnindexedItems(database.db, 20)) {
+        await indexItem(deps, {
+          id: item.id,
+          userId: item.userId,
+          title: item.title ?? "",
+          summary: item.summary ?? "",
+          text: item.cleanText ?? item.rawText ?? item.summary ?? "",
+        });
+      }
     } catch (err) {
       logger.error({ err }, "sweep failed");
     }
