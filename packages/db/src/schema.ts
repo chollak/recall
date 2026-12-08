@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   customType,
   index,
   integer,
@@ -155,6 +156,8 @@ export const people = pgTable(
     aliases: text("aliases").array().notNull().default(sql`'{}'::text[]`),
     notes: text("notes"),
     howMet: text("how_met"),
+    /** The user knows this person personally; paths to everyone else start from these people. */
+    knownDirectly: boolean("known_directly").notNull().default(true),
     tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
     embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
     createdAt: createdAt(),
