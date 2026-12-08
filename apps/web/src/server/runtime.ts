@@ -1,0 +1,34 @@
+import { envSchema, parseEnv } from "@recall/core";
+import { createDb, type DbHandle } from "@recall/db";
+import { createLogger, type Logger } from "@recall/observability";
+
+const webEnv = envSchema.pick({
+  NODE_ENV: true,
+  DATABASE_URL: true,
+  BETTERSTACK_SOURCE_TOKEN: true,
+  BETTERSTACK_INGESTING_HOST: true,
+});
+
+let db: DbHandle | undefined;
+let logger: Logger | undefined;
+
+/** Lazily created so `next build` never needs runtime secrets. */
+export function getDb(): DbHandle {
+  db ??= createDb(parseEnv(webEnv).DATABASE_URL);
+  return db;
+}
+
+export function getLogger(): Logger {
+  if (!logger) {
+    const env = parseEnv(webEnv);
+    const betterStack =
+      env.BETTERSTACK_SOURCE_TOKEN && env.BETTERSTACK_INGESTING_HOST
+        ? {
+            sourceToken: env.BETTERSTACK_SOURCE_TOKEN,
+            ingestingHost: env.BETTERSTACK_INGESTING_HOST,
+          }
+        : undefined;
+    logger = createLogger({ service: "web", betterStack });
+  }
+  return logger;
+}
