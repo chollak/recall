@@ -78,7 +78,7 @@ describe("processItem", () => {
     expect(downloadVoice).toHaveBeenCalledWith("file-1");
     const saved = await getItem(handle.db, userId, item.id);
     expect(saved).toMatchObject({ status: "ready", rawText: "купить молоко и позвонить Азизу" });
-    expect(d.ai.calls.map((c) => c.method)).toEqual(["transcribe", "generateObject"]);
+    expect(d.ai.calls.map((c) => c.method)).toEqual(["transcribe", "generateObject", "embed"]);
   });
 
   it("does not pay for a second transcription when only the analysis failed", async () => {
