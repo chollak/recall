@@ -17,13 +17,17 @@ import {
 import { type Logger, withContextFields } from "@recall/observability";
 import type { FetchPage } from "./fetch-page";
 import { indexItem } from "./index-item";
+import { formatWhen } from "./reminders";
 import type { DownloadVoice } from "./telegram-files";
+import type { SendMessage } from "./telegram-send";
 
 export interface ProcessDeps {
   db: Database;
   ai: AiProvider;
   fetchPage: FetchPage;
   logger: Logger;
+  /** Confirms scheduled reminders in Telegram; optional. */
+  sendMessage?: SendMessage | undefined;
   /** Without it (no bot token) voice items wait in the queue. */
   downloadVoice?: DownloadVoice | undefined;
 }
@@ -81,13 +85,14 @@ export function processItem(deps: ProcessDeps, itemId: string): Promise<ProcessO
             ? { text: await transcribe(item, deps, deps.downloadVoice), pageTitle: null }
             : await sourceText(item, deps);
         if (!text.trim()) throw new Error("item has no text to analyse");
+        const owner = await getUserById(deps.db, item.userId);
         const analysis = await analyzeItem(deps.ai, {
           userId: item.userId,
           text,
           sourceUrl: item.sourceUrl,
           pageTitle,
           existingTags: await listUserTagNames(deps.db, item.userId),
-          timeZone: (await getUserById(deps.db, item.userId))?.timezone,
+          timeZone: owner?.timezone,
         });
         // The user's own thoughts are kept tidied by AI; articles keep their extracted text.
         const ownThought = item.type === "note" || item.type === "voice";
@@ -105,6 +110,13 @@ export function processItem(deps: ProcessDeps, itemId: string): Promise<ProcessO
         const people = await linkPeopleToItem(deps.db, item.userId, item.id, analysis.people);
         if (analysis.remindAt) {
           await scheduleReminder(deps.db, item.userId, item.id, analysis.remindAt);
+          if (owner?.telegramId && deps.sendMessage) {
+            const when = formatWhen(analysis.remindAt, owner.timezone);
+            // The reminder is saved either way; a lost confirmation is not worth a retry.
+            await deps
+              .sendMessage(owner.telegramId, `⏰ Напомню ${when}: ${analysis.title}`)
+              .catch((err: unknown) => deps.logger.warn({ err }, "reminder confirmation not sent"));
+          }
         }
         deps.logger.info(
           {
