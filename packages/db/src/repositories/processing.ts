@@ -123,3 +123,8 @@ export async function recordAiCall(
 ): Promise<void> {
   await db.insert(aiCalls).values({ ...record, costUsd: record.costUsd.toFixed(6) });
 }
+
+/** Stores the transcript of a voice item as its text, so search and chat see what was said. */
+export async function setItemRawText(db: Database, id: string, rawText: string): Promise<void> {
+  await db.update(items).set({ rawText, updatedAt: new Date() }).where(eq(items.id, id));
+}

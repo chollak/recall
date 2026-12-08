@@ -5,6 +5,8 @@ export interface Usage {
   model: string;
   tokensIn: number;
   tokensOut: number;
+  /** Audio length for per-minute priced speech-to-text. */
+  audioSeconds?: number | undefined;
 }
 
 /**
@@ -27,7 +29,7 @@ export async function recorded<T>(
         model: usage.model,
         tokensIn: usage.tokensIn,
         tokensOut: usage.tokensOut,
-        costUsd: costUsd(usage.model, usage.tokensIn, usage.tokensOut),
+        costUsd: costUsd(usage.model, usage.tokensIn, usage.tokensOut, usage.audioSeconds),
         latencyMs: Math.round(performance.now() - started),
       });
     } catch (error) {
