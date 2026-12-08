@@ -13,8 +13,16 @@ nvm use            # Node 22
 pnpm install
 cp .env.example .env
 pnpm db:up         # Postgres 17 + pgvector
+pnpm db:migrate
 pnpm dev           # web на http://localhost:3000, бот и воркер в том же терминале
 ```
+
+### Бот локально
+
+Для локальной разработки заведите в @BotFather отдельного тестового бота и впишите его токен и
+username в `.env` (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`). Без `BOT_WEBHOOK_URL` бот
+работает через long polling, так что туннель не нужен. Если у токена уже стоит вебхук (это боевой
+бот), локальный запуск остановится с ошибкой, чтобы не перехватить продакшен.
 
 Проверки: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`.
 

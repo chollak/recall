@@ -23,12 +23,16 @@ export class EnvError extends Error {
   override name = "EnvError";
 }
 
-/** Parse `source` with `schema`; throws EnvError listing every bad key at once. */
+/**
+ * Parse `source` with `schema`; throws EnvError listing every bad key at once.
+ * Empty values count as unset, so a `.env` copied from `.env.example` works as is.
+ */
 export function parseEnv<S extends z.ZodType>(
   schema: S,
   source: Record<string, string | undefined> = process.env,
 ): z.infer<S> {
-  const result = schema.safeParse(source);
+  const present = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== ""));
+  const result = schema.safeParse(present);
   if (!result.success) {
     const keys = result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
     throw new EnvError(`Invalid environment:\n  ${keys.join("\n  ")}`);
