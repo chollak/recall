@@ -29,7 +29,8 @@ Apps depend on packages; packages never import apps. `core` may import `db`, `ai
 1. One task = one branch = one PR, under ~400 changed lines. Touch only the packages the task names.
 2. TypeScript strict. No `any`, no `@ts-ignore`, no `console.*` (use the logger from `@recall/observability`).
 3. Validate every boundary with Zod: env (`parseEnv` in `@recall/core`), HTTP input, Telegram updates, LLM output.
-4. Every new module ships with Vitest tests next to it (`*.test.ts`). Tests never call real AI APIs:
+4. Every new module ships with Vitest tests next to it (`*.test.ts`). DB tests use `createTestDb()` from
+   `@recall/db/testing` (in-process PGlite + pgvector, no Docker). Tests never call real AI APIs:
    use the fake provider from `@recall/ai`.
 5. Every log line carries `request_id` and, where known, `user_id` / `item_id`. Errors are logged once,
    where they are handled.

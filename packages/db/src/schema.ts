@@ -1,0 +1,220 @@
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  customType,
+  index,
+  integer,
+  numeric,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  real,
+  smallint,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  vector,
+} from "drizzle-orm/pg-core";
+
+/** Embedding size of OpenAI text-embedding-3-small. Changing it needs a migration and a re-embed. */
+export const EMBEDDING_DIMENSIONS = 1536;
+
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+
+const id = () => uuid("id").primaryKey().default(sql`gen_random_uuid()`);
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+const userRef = () =>
+  uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" });
+
+export const planEnum = pgEnum("plan", ["free", "pro"]);
+export const itemTypeEnum = pgEnum("item_type", ["link", "note", "voice", "telegram_post"]);
+export const itemKindEnum = pgEnum("item_kind", ["idea", "task", "note", "reminder", "contact"]);
+export const paraEnum = pgEnum("para", ["inbox", "project", "area", "resource", "archive"]);
+export const itemStatusEnum = pgEnum("item_status", ["new", "processing", "ready", "failed"]);
+export const tagSourceEnum = pgEnum("tag_source", ["ai", "user"]);
+export const reminderStatusEnum = pgEnum("reminder_status", [
+  "pending",
+  "sent",
+  "done",
+  "cancelled",
+]);
+
+export const users = pgTable("users", {
+  id: id(),
+  email: text("email").unique(),
+  telegramId: bigint("telegram_id", { mode: "number" }).unique(),
+  displayName: text("display_name"),
+  timezone: text("timezone").notNull().default("Asia/Tashkent"),
+  plan: planEnum("plan").notNull().default("free"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const items = pgTable(
+  "items",
+  {
+    id: id(),
+    userId: userRef(),
+    type: itemTypeEnum("type").notNull(),
+    kind: itemKindEnum("kind"),
+    para: paraEnum("para").notNull().default("inbox"),
+    status: itemStatusEnum("status").notNull().default("new"),
+    sourceUrl: text("source_url"),
+    rawText: text("raw_text"),
+    cleanText: text("clean_text"),
+    title: text("title"),
+    summary: text("summary"),
+    error: text("error"),
+    telegramMessageId: bigint("telegram_message_id", { mode: "number" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("items_user_created_idx").on(t.userId, t.createdAt.desc()),
+    index("items_user_status_idx").on(t.userId, t.status),
+  ],
+);
+
+export const chunks = pgTable(
+  "chunks",
+  {
+    id: id(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    idx: integer("idx").notNull(),
+    text: text("text").notNull(),
+    embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
+    tsv: tsvector("tsv").generatedAlwaysAs(sql`to_tsvector('simple', "text")`),
+  },
+  (t) => [
+    uniqueIndex("chunks_item_idx_uq").on(t.itemId, t.idx),
+    index("chunks_embedding_hnsw").using("hnsw", t.embedding.op("vector_cosine_ops")),
+    index("chunks_tsv_gin").using("gin", t.tsv),
+  ],
+);
+
+export const tags = pgTable(
+  "tags",
+  {
+    id: id(),
+    userId: userRef(),
+    name: text("name").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("tags_user_name_uq").on(t.userId, t.name)],
+);
+
+export const itemTags = pgTable(
+  "item_tags",
+  {
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    tagId: uuid("tag_id")
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+    source: tagSourceEnum("source").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.tagId] })],
+);
+
+export const itemLinks = pgTable(
+  "item_links",
+  {
+    fromItemId: uuid("from_item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    toItemId: uuid("to_item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    score: real("score").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.fromItemId, t.toItemId] })],
+);
+
+export const people = pgTable(
+  "people",
+  {
+    id: id(),
+    userId: userRef(),
+    name: text("name").notNull(),
+    aliases: text("aliases").array().notNull().default(sql`'{}'::text[]`),
+    notes: text("notes"),
+    howMet: text("how_met"),
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("people_user_name_idx").on(t.userId, t.name)],
+);
+
+export const personEdges = pgTable(
+  "person_edges",
+  {
+    fromPersonId: uuid("from_person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    toPersonId: uuid("to_person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    relation: text("relation"),
+    strength: smallint("strength").notNull().default(2),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.fromPersonId, t.toPersonId] })],
+);
+
+export const itemPeople = pgTable(
+  "item_people",
+  {
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.personId] })],
+);
+
+export const reminders = pgTable(
+  "reminders",
+  {
+    id: id(),
+    userId: userRef(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    remindAt: timestamp("remind_at", { withTimezone: true }).notNull(),
+    status: reminderStatusEnum("status").notNull().default("pending"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("reminders_due_idx").on(t.status, t.remindAt)],
+);
+
+export const aiCalls = pgTable(
+  "ai_calls",
+  {
+    id: id(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    purpose: text("purpose").notNull(),
+    model: text("model").notNull(),
+    tokensIn: integer("tokens_in").notNull().default(0),
+    tokensOut: integer("tokens_out").notNull().default(0),
+    costUsd: numeric("cost_usd", { precision: 10, scale: 6 }).notNull().default("0"),
+    latencyMs: integer("latency_ms").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ai_calls_user_created_idx").on(t.userId, t.createdAt)],
+);
