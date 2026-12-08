@@ -53,11 +53,28 @@ async function currentUser(ctx: Context, db: Database) {
  */
 export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): Bot {
   const { db, logger } = deps;
-  const bot = new Bot(token, botInfo ? { botInfo } : {});
+  // grammY's default request timeout is 500 s. A long poll that hits a dead connection
+  // (laptop sleep, Wi-Fi switch) then freezes the bot for minutes with no error. Long polls
+  // wait 30 s server-side, so 60 s is enough for every call the bot makes.
+  const client = { timeoutSeconds: 60 };
+  const bot = new Bot(token, botInfo ? { botInfo, client } : { client });
 
   bot.use((ctx, next) =>
     runWithContext({ requestId: `tg-${ctx.update.update_id}` }, async () => {
       try {
+        const message = ctx.update.message;
+        logger.info(
+          {
+            update_id: ctx.update.update_id,
+            chat_type: ctx.chat?.type,
+            kind: message
+              ? Object.keys(message).filter(
+                  (k) => !["message_id", "date", "chat", "from"].includes(k),
+                )
+              : Object.keys(ctx.update).filter((k) => k !== "update_id"),
+          },
+          "update received",
+        );
         await next();
       } catch (error) {
         logger.error({ err: error }, "bot update failed");
@@ -77,6 +94,7 @@ export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): 
         await ctx.reply(ok ? TEXT.loginOk : TEXT.loginExpired);
         return;
       }
+      logger.info({ payload: ctx.match ? "unknown" : "none" }, "start command");
       await ctx.reply(TEXT.welcome);
     });
   });
