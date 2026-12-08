@@ -26,6 +26,8 @@ export interface ItemAnalysis {
   summary: string;
   cleanText: string;
   tags: string[];
+  kind?: Item["kind"] | undefined;
+  para?: Item["para"] | undefined;
 }
 
 /** Saves the AI result and AI tags in one transaction and marks the item ready. */
@@ -41,6 +43,8 @@ export async function completeItem(
         title: result.title,
         summary: result.summary,
         cleanText: result.cleanText,
+        ...(result.kind ? { kind: result.kind } : {}),
+        ...(result.para ? { para: result.para } : {}),
         status: "ready",
         error: null,
         updatedAt: new Date(),
