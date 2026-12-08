@@ -5,9 +5,12 @@ import {
   claimItem,
   completeItem,
   type Database,
+  getUserById,
   type Item,
+  linkPeopleToItem,
   listUserTagNames,
   releaseItem,
+  scheduleReminder,
   setItemRawText,
   setItemStatus,
 } from "@recall/db";
@@ -84,11 +87,36 @@ export function processItem(deps: ProcessDeps, itemId: string): Promise<ProcessO
           sourceUrl: item.sourceUrl,
           pageTitle,
           existingTags: await listUserTagNames(deps.db, item.userId),
+          timeZone: (await getUserById(deps.db, item.userId))?.timezone,
         });
+        // The user's own thoughts are kept tidied by AI; articles keep their extracted text.
+        const ownThought = item.type === "note" || item.type === "voice";
+        const cleanText = (ownThought && analysis.cleanText) || text;
         // Index before marking ready: a failed embedding retries the whole item.
-        const related = await indexItem(deps, { ...item, ...analysis, text });
-        await completeItem(deps.db, item, { ...analysis, cleanText: text });
-        deps.logger.info({ type: item.type, tags: analysis.tags, related }, "item processed");
+        const related = await indexItem(deps, { ...item, ...analysis, text: cleanText });
+        await completeItem(deps.db, item, {
+          title: analysis.title,
+          summary: analysis.summary,
+          tags: analysis.tags,
+          kind: analysis.kind,
+          para: analysis.para,
+          cleanText,
+        });
+        const people = await linkPeopleToItem(deps.db, item.userId, item.id, analysis.people);
+        if (analysis.remindAt) {
+          await scheduleReminder(deps.db, item.userId, item.id, analysis.remindAt);
+        }
+        deps.logger.info(
+          {
+            type: item.type,
+            kind: analysis.kind,
+            tags: analysis.tags,
+            related,
+            people: people.length,
+            reminder: Boolean(analysis.remindAt),
+          },
+          "item processed",
+        );
         return "ready";
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

@@ -1,7 +1,9 @@
 import { FakeAiProvider } from "@recall/ai";
-import { createItem, getItem, listItemTagNames, upsertTelegramUser } from "@recall/db";
+import type { RawAnalysis } from "@recall/core/analyze";
+import { createItem, getItem, listItemTagNames, schema, upsertTelegramUser } from "@recall/db";
 import { createTestDb, type TestDb } from "@recall/db/testing";
 import { createLogger } from "@recall/observability";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type ProcessDeps, processItem } from "./process-item";
 
@@ -12,12 +14,23 @@ const article = `<html><head><title>Векторный поиск</title></head>
   <p>${"Эмбеддинги превращают текст в векторы, а близкие по смыслу тексты оказываются рядом. ".repeat(6)}</p>
 </article></body></html>`;
 
-function deps(overrides: Partial<ProcessDeps> = {}): ProcessDeps & { ai: FakeAiProvider } {
-  const ai = new FakeAiProvider().respondWith("analyze_item", {
+/** A full analyze_item answer; tests override only what they check. */
+function reply(fields: Partial<RawAnalysis> = {}): RawAnalysis {
+  return {
     title: "Векторный поиск",
     summary: "Эмбеддинги кладут похожие тексты рядом.",
     tags: ["Поиск", "ии"],
-  });
+    kind: "note",
+    para: "resource",
+    clean_text: null,
+    remind_at: null,
+    people: [],
+    ...fields,
+  };
+}
+
+function deps(overrides: Partial<ProcessDeps> = {}): ProcessDeps & { ai: FakeAiProvider } {
+  const ai = new FakeAiProvider().respondWith("analyze_item", reply());
   return {
     db: handle.db,
     ai,
@@ -54,6 +67,42 @@ describe("processItem", () => {
     await expect(processItem(d, item.id)).resolves.toBe("skipped");
   });
 
+  it("keeps the tidied thought, links people and schedules the reminder", async () => {
+    const d = deps();
+    d.ai.respondWith(
+      "analyze_item",
+      reply({
+        kind: "reminder",
+        para: "inbox",
+        clean_text: "Написать Азизу про знакомство с Дилшод.",
+        remind_at: "2099-01-02T09:00",
+        people: [{ name: "Азиз", context: "знакомый" }],
+      }),
+    );
+    const item = await createItem(handle.db, userId, {
+      type: "note",
+      rawText: "ээ напомни написать азизу про знакомство с дилшод",
+    });
+    await expect(processItem(d, item.id)).resolves.toBe("ready");
+    const saved = await getItem(handle.db, userId, item.id);
+    expect(saved).toMatchObject({
+      kind: "reminder",
+      para: "inbox",
+      cleanText: "Написать Азизу про знакомство с Дилшод.",
+      rawText: "ээ напомни написать азизу про знакомство с дилшод",
+    });
+    const [reminder] = await handle.db
+      .select()
+      .from(schema.reminders)
+      .where(eq(schema.reminders.itemId, item.id));
+    expect(reminder?.remindAt.toISOString()).toBe("2099-01-02T04:00:00.000Z");
+    const links = await handle.db
+      .select()
+      .from(schema.itemPeople)
+      .where(eq(schema.itemPeople.itemId, item.id));
+    expect(links).toHaveLength(1);
+  });
+
   it("still tags a link whose page can't be fetched, from the message text", async () => {
     const d = deps({ fetchPage: vi.fn(async () => Promise.reject(new Error("http 403"))) });
     const item = await createItem(handle.db, userId, {
@@ -88,7 +137,7 @@ describe("processItem", () => {
     d.ai.respondWith("analyze_item", { title: "", summary: "", tags: [] });
     const item = await createItem(handle.db, userId, { type: "voice", telegramFileId: "file-2" });
     await expect(processItem(d, item.id)).rejects.toThrow();
-    d.ai.respondWith("analyze_item", { title: "Мысль", summary: "Коротко.", tags: [] });
+    d.ai.respondWith("analyze_item", reply({ title: "Мысль", summary: "Коротко.", tags: [] }));
     await expect(processItem(d, item.id)).resolves.toBe("ready");
     expect(downloadVoice).toHaveBeenCalledTimes(1);
   });
@@ -108,7 +157,7 @@ describe("processItem", () => {
     expect(failed?.status).toBe("failed");
     expect(failed?.error).toBeTruthy();
     // A retry may claim a failed item again.
-    d.ai.respondWith("analyze_item", { title: "Мысль", summary: "Коротко.", tags: [] });
+    d.ai.respondWith("analyze_item", reply({ title: "Мысль", summary: "Коротко.", tags: [] }));
     await expect(processItem(d, item.id)).resolves.toBe("ready");
   });
 });
