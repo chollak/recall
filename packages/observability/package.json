@@ -10,5 +10,8 @@
     "typecheck": "tsc -p .",
     "test": "vitest run --passWithNoTests"
   },
-  "dependencies": {}
+  "dependencies": {
+    "@logtail/pino": "^0.6.1",
+    "pino": "^10.4.0"
+  }
 }
