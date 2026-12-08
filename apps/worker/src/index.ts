@@ -12,7 +12,9 @@ import { createLogger, newRequestId, runWithContext } from "@recall/observabilit
 import { createFetchPage } from "./fetch-page";
 import { indexItem } from "./index-item";
 import { ALL_TYPES, processItem } from "./process-item";
+import { deliverDueReminders } from "./reminders";
 import { createVoiceDownloader } from "./telegram-files";
+import { createMessageSender } from "./telegram-send";
 
 const env = parseEnv(
   envSchema.pick({
@@ -42,6 +44,7 @@ const deps = {
   ai,
   fetchPage: createFetchPage(),
   downloadVoice: createVoiceDownloader(env.TELEGRAM_BOT_TOKEN),
+  sendMessage: createMessageSender(env.TELEGRAM_BOT_TOKEN),
   logger,
 };
 
@@ -65,6 +68,8 @@ const sweep = setInterval(() => {
       });
       for (const id of ids) await enqueueProcessItem(boss, id);
       if (ids.length) logger.info({ count: ids.length }, "re-queued stale items");
+      const reminded = await deliverDueReminders({ ...deps, sendMessage: deps.sendMessage });
+      if (reminded) logger.info({ count: reminded }, "reminders sent");
       // Backfill: items processed before indexing existed, or seeded demo data.
       for (const item of await listUnindexedItems(database.db, 20)) {
         await indexItem(deps, {

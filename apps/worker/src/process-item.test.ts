@@ -68,7 +68,8 @@ describe("processItem", () => {
   });
 
   it("keeps the tidied thought, links people and schedules the reminder", async () => {
-    const d = deps();
+    const sendMessage = vi.fn(async () => undefined);
+    const d = deps({ sendMessage });
     d.ai.respondWith(
       "analyze_item",
       reply({
@@ -96,6 +97,10 @@ describe("processItem", () => {
       .from(schema.reminders)
       .where(eq(schema.reminders.itemId, item.id));
     expect(reminder?.remindAt.toISOString()).toBe("2099-01-02T04:00:00.000Z");
+    expect(sendMessage).toHaveBeenCalledWith(
+      1,
+      expect.stringMatching(/^⏰ Напомню 2 янв.*09:00: /),
+    );
     const links = await handle.db
       .select()
       .from(schema.itemPeople)
