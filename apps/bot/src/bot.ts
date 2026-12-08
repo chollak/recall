@@ -53,7 +53,11 @@ async function currentUser(ctx: Context, db: Database) {
  */
 export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): Bot {
   const { db, logger } = deps;
-  const bot = new Bot(token, botInfo ? { botInfo } : {});
+  // grammY's default request timeout is 500 s. A long poll that hits a dead connection
+  // (laptop sleep, Wi-Fi switch) then freezes the bot for minutes with no error. Long polls
+  // wait 30 s server-side, so 60 s is enough for every call the bot makes.
+  const client = { timeoutSeconds: 60 };
+  const bot = new Bot(token, botInfo ? { botInfo, client } : { client });
 
   bot.use((ctx, next) =>
     runWithContext({ requestId: `tg-${ctx.update.update_id}` }, async () => {
