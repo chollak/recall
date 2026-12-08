@@ -7,6 +7,7 @@ import {
   completeItem,
   listItemTagNames,
   listStaleNewItemIds,
+  listTagsForItems,
   listUserTagNames,
   recordAiCall,
   releaseItem,
@@ -52,6 +53,9 @@ describe("processing", () => {
     expect(await listUserTagNames(handle.db, user.id)).toEqual(["ии", "поиск"]);
     const other = await upsertTelegramUser(handle.db, { telegramId: 102 });
     expect(await listUserTagNames(handle.db, other.id)).toEqual([]);
+    const byItem = await listTagsForItems(handle.db, user.id, [a.id, b.id]);
+    expect(Object.fromEntries(byItem)).toEqual({ [a.id]: ["ии", "поиск"], [b.id]: ["ии"] });
+    expect((await listTagsForItems(handle.db, other.id, [a.id])).size).toBe(0);
   });
 
   it("finds stale new items of the requested types only", async () => {
