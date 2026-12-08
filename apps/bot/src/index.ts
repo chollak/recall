@@ -1,2 +1,64 @@
-// Telegram bot entry point. Real handlers arrive in task T5 (grammY, webhook mode).
-process.stdout.write("[bot] skeleton started; handlers land in T5\n");
+import { createServer } from "node:http";
+import { parseEnv } from "@recall/core";
+import { createDb } from "@recall/db";
+import { createLogger } from "@recall/observability";
+import { webhookCallback } from "grammy";
+import { createBot } from "./bot";
+import { botEnvSchema } from "./env";
+
+const env = parseEnv(botEnvSchema);
+const logger = createLogger({
+  service: "bot",
+  betterStack:
+    env.BETTERSTACK_SOURCE_TOKEN && env.BETTERSTACK_INGESTING_HOST
+      ? { sourceToken: env.BETTERSTACK_SOURCE_TOKEN, ingestingHost: env.BETTERSTACK_INGESTING_HOST }
+      : undefined,
+});
+const database = createDb(env.DATABASE_URL, { max: 5 });
+const bot = createBot(env.TELEGRAM_BOT_TOKEN, { db: database.db, logger });
+
+async function shutdown(signal: string) {
+  logger.info({ signal }, "bot stopping");
+  await bot.stop();
+  await database.close();
+  process.exit(0);
+}
+process.once("SIGINT", () => void shutdown("SIGINT"));
+process.once("SIGTERM", () => void shutdown("SIGTERM"));
+
+if (env.BOT_WEBHOOK_URL && env.TELEGRAM_WEBHOOK_SECRET) {
+  const webhookPath = new URL(env.BOT_WEBHOOK_URL).pathname;
+  const handleUpdate = webhookCallback(bot, "http", { secretToken: env.TELEGRAM_WEBHOOK_SECRET });
+  const server = createServer((req, res) => {
+    if (req.method === "GET" && req.url === "/health") {
+      res.writeHead(200, { "content-type": "application/json" }).end('{"status":"ok"}');
+      return;
+    }
+    if (req.method === "POST" && req.url === webhookPath) {
+      void handleUpdate(req, res);
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await bot.init();
+  await bot.api.setWebhook(env.BOT_WEBHOOK_URL, {
+    secret_token: env.TELEGRAM_WEBHOOK_SECRET,
+    allowed_updates: ["message"],
+  });
+  server.listen(env.BOT_PORT, () =>
+    logger.info({ port: env.BOT_PORT, path: webhookPath }, "bot webhook listening"),
+  );
+} else {
+  // Polling and a webhook can't coexist. Never drop a webhook here: it is most likely
+  // production's, and a local run would silently take the live bot over.
+  const { url } = await bot.api.getWebhookInfo();
+  if (url) {
+    logger.error({ url }, "bot token has a webhook; use a separate dev bot for local runs");
+    await database.close();
+    process.exit(1);
+  }
+  void bot.start({
+    allowed_updates: ["message"],
+    onStart: (me) => logger.info({ username: me.username }, "bot polling"),
+  });
+}

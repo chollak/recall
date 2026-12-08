@@ -1,0 +1,142 @@
+import { createLoginRequest, getItem, listItems, upsertTelegramUser } from "@recall/db";
+import { createTestDb, type TestDb } from "@recall/db/testing";
+import { createLogger } from "@recall/observability";
+import type { Bot } from "grammy";
+import type { BotFullInfo, Message, Update } from "grammy/types";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createBot, TEXT } from "./bot";
+
+const botInfo: BotFullInfo = {
+  id: 1,
+  is_bot: true,
+  first_name: "Recall",
+  username: "recall_test_bot",
+  can_join_groups: false,
+  can_read_all_group_messages: false,
+  supports_guest_queries: false,
+  supports_inline_queries: false,
+  needs_inline_query_location: false,
+  can_connect_to_business: false,
+  has_main_web_app: false,
+  has_topics_enabled: false,
+  allows_users_to_create_topics: false,
+  has_topic_sidebar: false,
+  can_manage_bots: false,
+  supports_join_request_queries: false,
+};
+
+const from = { id: 1001, is_bot: false, first_name: "Шукур", last_name: "Т" } as const;
+const chat = { id: from.id, type: "private", first_name: from.first_name } as const;
+
+let handle: TestDb;
+let bot: Bot;
+let sent: { method: string; payload: Record<string, unknown> }[];
+const onItemSaved = vi.fn(async () => undefined);
+let updateId = 0;
+let messageId = 0;
+
+function update(message: Partial<Message>): Update {
+  updateId += 1;
+  messageId += 1;
+  return {
+    update_id: updateId,
+    message: { message_id: messageId, date: 0, chat, from, ...message } as Update["message"] & {},
+  };
+}
+
+const command = (text: string) =>
+  update({
+    text,
+    entities: [{ type: "bot_command", offset: 0, length: text.split(" ")[0]?.length ?? 0 }],
+  });
+
+const replies = () => sent.filter((c) => c.method === "sendMessage").map((c) => c.payload.text);
+
+beforeAll(async () => {
+  handle = await createTestDb();
+  bot = createBot(
+    "test-token",
+    { db: handle.db, logger: createLogger({ service: "bot-test", level: "silent" }), onItemSaved },
+    botInfo,
+  );
+  // Intercept every Bot API call: nothing leaves the process.
+  bot.api.config.use(async (_prev, method, payload) => {
+    sent.push({ method, payload: payload as Record<string, unknown> });
+    return { ok: true, result: true } as never;
+  });
+}, 30_000);
+
+afterAll(async () => {
+  await handle.close();
+});
+
+beforeEach(() => {
+  sent = [];
+  onItemSaved.mockClear();
+});
+
+async function me() {
+  return upsertTelegramUser(handle.db, { telegramId: from.id, displayName: "Шукур Т" });
+}
+
+describe("bot", () => {
+  it("greets on /start and registers the user", async () => {
+    await bot.handleUpdate(command("/start"));
+    expect(replies()).toEqual([TEXT.welcome]);
+    expect((await me()).displayName).toBe("Шукур Т");
+  });
+
+  it("confirms a web login from the deep link, once", async () => {
+    const { code } = await createLoginRequest(handle.db);
+    await bot.handleUpdate(command(`/start login_${code}`));
+    await bot.handleUpdate(command(`/start login_${code}`));
+    expect(replies()).toEqual([TEXT.loginOk, TEXT.loginExpired]);
+  });
+
+  it("saves a bare link as a link item and queues it", async () => {
+    const text = "https://example.com/article";
+    await bot.handleUpdate(
+      update({ text, entities: [{ type: "url", offset: 0, length: text.length }] }),
+    );
+    const [item] = await listItems(handle.db, (await me()).id, { limit: 1 });
+    expect(item).toMatchObject({ type: "link", sourceUrl: text, status: "new" });
+    expect(onItemSaved).toHaveBeenCalledOnce();
+    expect(replies()[0]).toMatch(/Ссылка сохранена/);
+  });
+
+  it("saves a voice message with its file id for the worker", async () => {
+    await bot.handleUpdate(
+      update({ voice: { file_id: "voice-1", file_unique_id: "u1", duration: 12 } }),
+    );
+    const [item] = await listItems(handle.db, (await me()).id, { limit: 1 });
+    expect(item).toMatchObject({ type: "voice", telegramFileId: "voice-1", mediaDurationSec: 12 });
+  });
+
+  it("does not duplicate a retried update", async () => {
+    const u = update({ text: "мысль на потом" });
+    await bot.handleUpdate(u);
+    await bot.handleUpdate(u);
+    expect(onItemSaved).toHaveBeenCalledOnce();
+    expect(replies()).toEqual([expect.stringMatching(/Заметка/), TEXT.duplicate]);
+  });
+
+  it("explains what it can't save yet", async () => {
+    await bot.handleUpdate(update({ sticker: {} as NonNullable<Message["sticker"]> }));
+    expect(replies()).toEqual([TEXT.unsupported]);
+  });
+
+  it("ignores group chats", async () => {
+    await bot.handleUpdate(
+      update({ text: "привет", chat: { id: -5, type: "group", title: "Друзья" } }),
+    );
+    expect(sent).toEqual([]);
+  });
+
+  it("tells the user when saving fails, and keeps the item", async () => {
+    onItemSaved.mockRejectedValueOnce(new Error("queue down"));
+    await bot.handleUpdate(update({ text: "ещё мысль" }));
+    expect(replies()).toEqual([TEXT.failed]);
+    const [item] = await listItems(handle.db, (await me()).id, { limit: 1 });
+    expect(item && (await getItem(handle.db, item.userId, item.id))?.rawText).toBe("ещё мысль");
+  });
+});

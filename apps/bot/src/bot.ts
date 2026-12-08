@@ -1,0 +1,109 @@
+import {
+  confirmLoginRequest,
+  type Database,
+  type Item,
+  saveTelegramItem,
+  upsertTelegramUser,
+} from "@recall/db";
+import { type Logger, runWithContext, withContextFields } from "@recall/observability";
+import { Bot, type Context } from "grammy";
+import type { BotFullInfo, User as TelegramUser } from "grammy/types";
+import { type Capture, classifyMessage } from "./classify";
+
+export interface BotDeps {
+  db: Database;
+  logger: Logger;
+  /** Called after a new item is stored, e.g. to queue AI processing. */
+  onItemSaved?: ((item: Item) => Promise<void>) | undefined;
+}
+
+export const TEXT = {
+  welcome:
+    "Привет! Я Recall, ваш второй мозг.\n\nПрисылайте ссылки, заметки, голосовые и пересланные посты, я всё сохраню, а ИИ разберёт и свяжет записи.\n\nВеб-версия: войдите через кнопку «Войти через Telegram».",
+  help: "Просто пришлите ссылку, текст, голосовое или перешлите пост из канала. /start покажет приветствие.",
+  loginOk: "Готово, вы вошли. Вернитесь в браузер, страница откроется сама.",
+  loginExpired: "Ссылка для входа устарела. Обновите страницу входа и нажмите кнопку ещё раз.",
+  unsupported: "Пока я умею сохранять текст, ссылки, голосовые и посты из каналов.",
+  failed: "Не получилось сохранить, попробуйте ещё раз через минуту.",
+  duplicate: "Это сообщение уже сохранено.",
+} as const;
+
+const SAVED: Record<Capture["type"], string> = {
+  link: "Ссылка сохранена. Скоро добавлю краткое содержание и теги.",
+  note: "Заметка сохранена.",
+  voice: "Голосовое сохранено. Расшифрую и разберу.",
+  telegram_post: "Пост сохранён.",
+};
+
+const LOGIN_PREFIX = "login_";
+
+function displayName(from: TelegramUser): string {
+  return [from.first_name, from.last_name].filter(Boolean).join(" ");
+}
+
+async function currentUser(ctx: Context, db: Database) {
+  const from = ctx.from;
+  if (!from) throw new Error("update without sender");
+  return upsertTelegramUser(db, { telegramId: from.id, displayName: displayName(from) });
+}
+
+/**
+ * Builds the bot with all handlers. `botInfo` skips the getMe call, which tests rely on.
+ * Only private chats are handled; the bot ignores groups it is added to.
+ */
+export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): Bot {
+  const { db, logger } = deps;
+  const bot = new Bot(token, botInfo ? { botInfo } : {});
+
+  bot.use((ctx, next) =>
+    runWithContext({ requestId: `tg-${ctx.update.update_id}` }, async () => {
+      try {
+        await next();
+      } catch (error) {
+        logger.error({ err: error }, "bot update failed");
+        if (ctx.chat) await ctx.reply(TEXT.failed).catch(() => undefined);
+      }
+    }),
+  );
+
+  const dm = bot.chatType("private");
+
+  dm.command("start", async (ctx) => {
+    const user = await currentUser(ctx, db);
+    await withContextFields({ userId: user.id }, async () => {
+      if (ctx.match.startsWith(LOGIN_PREFIX)) {
+        const ok = await confirmLoginRequest(db, ctx.match.slice(LOGIN_PREFIX.length), user.id);
+        logger.info({ ok }, "web login confirmation");
+        await ctx.reply(ok ? TEXT.loginOk : TEXT.loginExpired);
+        return;
+      }
+      await ctx.reply(TEXT.welcome);
+    });
+  });
+
+  dm.command("help", (ctx) => ctx.reply(TEXT.help));
+
+  dm.on("message", async (ctx) => {
+    const user = await currentUser(ctx, db);
+    await withContextFields({ userId: user.id }, async () => {
+      const capture = classifyMessage(ctx.message);
+      if (!capture) {
+        await ctx.reply(TEXT.unsupported);
+        return;
+      }
+      const { item, created } = await saveTelegramItem(db, user.id, {
+        ...capture,
+        telegramMessageId: ctx.message.message_id,
+      });
+      await withContextFields({ itemId: item.id }, async () => {
+        logger.info({ type: item.type, created }, "item captured");
+        if (created) await deps.onItemSaved?.(item);
+        await ctx.reply(created ? SAVED[capture.type] : TEXT.duplicate, {
+          reply_parameters: { message_id: ctx.message.message_id },
+        });
+      });
+    });
+  });
+
+  return bot;
+}
