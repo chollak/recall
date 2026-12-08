@@ -1,0 +1,35 @@
+import { z } from "zod";
+
+/**
+ * Environment schema shared by every app. Each app picks the keys it needs
+ * with `.pick()` so a missing secret fails at startup, not in production traffic.
+ */
+export const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  DATABASE_URL: z.url(),
+  TELEGRAM_BOT_TOKEN: z.string().min(1),
+  TELEGRAM_WEBHOOK_SECRET: z.string().min(16),
+  ANTHROPIC_API_KEY: z.string().min(1),
+  OPENAI_API_KEY: z.string().min(1),
+  BETTERSTACK_SOURCE_TOKEN: z.string().min(1).optional(),
+  BETTERSTACK_INGESTING_HOST: z.string().min(1).optional(),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+export class EnvError extends Error {
+  override name = "EnvError";
+}
+
+/** Parse `source` with `schema`; throws EnvError listing every bad key at once. */
+export function parseEnv<S extends z.ZodType>(
+  schema: S,
+  source: Record<string, string | undefined> = process.env,
+): z.infer<S> {
+  const result = schema.safeParse(source);
+  if (!result.success) {
+    const keys = result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+    throw new EnvError(`Invalid environment:\n  ${keys.join("\n  ")}`);
+  }
+  return result.data;
+}
