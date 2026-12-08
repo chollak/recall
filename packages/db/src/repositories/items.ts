@@ -1,12 +1,14 @@
-import { and, desc, eq, lt } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "../client";
 import { items } from "../schema";
 
 export type Item = typeof items.$inferSelect;
 export type NewItem = Pick<
   typeof items.$inferInsert,
-  "type" | "sourceUrl" | "rawText" | "title" | "telegramMessageId"
+  "type" | "sourceUrl" | "rawText" | "title" | "telegramMessageId" | "createdAt"
 >;
+/** Position in the feed; pass the last item's values to get the next page. */
+export type ItemCursor = Pick<Item, "createdAt" | "id">;
 export type ItemStatus = Item["status"];
 
 export async function createItem(db: Database, userId: string, input: NewItem): Promise<Item> {
@@ -28,17 +30,29 @@ export async function getItem(db: Database, userId: string, id: string): Promise
   return item;
 }
 
-/** Newest first; pass the last item's createdAt as `before` for the next page. */
+/**
+ * Newest first. Pages with a (createdAt, id) cursor, so items saved in the same
+ * millisecond are neither skipped nor repeated.
+ */
 export async function listItems(
   db: Database,
   userId: string,
-  options: { limit?: number | undefined; before?: Date | undefined } = {},
+  options: { limit?: number | undefined; after?: ItemCursor | undefined } = {},
 ): Promise<Item[]> {
   const limit = Math.min(Math.max(options.limit ?? 20, 1), 100);
-  const where = options.before
-    ? and(eq(items.userId, userId), lt(items.createdAt, options.before))
+  const { after } = options;
+  const where = after
+    ? and(
+        eq(items.userId, userId),
+        sql`(${items.createdAt}, ${items.id}) < (${after.createdAt}, ${after.id})`,
+      )
     : eq(items.userId, userId);
-  return db.select().from(items).where(where).orderBy(desc(items.createdAt)).limit(limit);
+  return db
+    .select()
+    .from(items)
+    .where(where)
+    .orderBy(desc(items.createdAt), desc(items.id))
+    .limit(limit);
 }
 
 /** Worker-side status transition; `error` is cleared unless the item failed. */

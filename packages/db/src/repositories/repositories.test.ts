@@ -65,15 +65,31 @@ describe("items", () => {
     expect(await listItems(handle.db, stranger.id)).toHaveLength(0);
   });
 
-  it("lists newest first and pages with `before`", async () => {
+  it("lists newest first and pages without gaps", async () => {
     const user = await upsertTelegramUser(handle.db, { telegramId: 4 });
-    for (const text of ["one", "two", "three"]) {
-      await createItem(handle.db, user.id, { type: "note", rawText: text });
-    }
+    const day = (d: number) => new Date(Date.UTC(2026, 0, d));
+    await createItem(handle.db, user.id, { type: "note", rawText: "one", createdAt: day(1) });
+    await createItem(handle.db, user.id, { type: "note", rawText: "two", createdAt: day(2) });
+    await createItem(handle.db, user.id, { type: "note", rawText: "three", createdAt: day(3) });
     const first = await listItems(handle.db, user.id, { limit: 2 });
     expect(first.map((i) => i.rawText)).toEqual(["three", "two"]);
-    const next = await listItems(handle.db, user.id, { limit: 2, before: first[1]?.createdAt });
+    const next = await listItems(handle.db, user.id, { limit: 2, after: first.at(-1) });
     expect(next.map((i) => i.rawText)).toEqual(["one"]);
+  });
+
+  it("pages items saved at the same moment without losing any", async () => {
+    const user = await upsertTelegramUser(handle.db, { telegramId: 6 });
+    const same = new Date(Date.UTC(2026, 1, 1));
+    for (const text of ["a", "b", "c", "d", "e"]) {
+      await createItem(handle.db, user.id, { type: "note", rawText: text, createdAt: same });
+    }
+    const seen: string[] = [];
+    let page = await listItems(handle.db, user.id, { limit: 2 });
+    while (page.length > 0) {
+      seen.push(...page.map((i) => i.rawText ?? ""));
+      page = await listItems(handle.db, user.id, { limit: 2, after: page.at(-1) });
+    }
+    expect(seen.sort()).toEqual(["a", "b", "c", "d", "e"]);
   });
 
   it("records the error only for failed items", async () => {
