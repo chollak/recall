@@ -8,22 +8,40 @@ import {
   type Item,
   listUserTagNames,
   releaseItem,
+  setItemRawText,
   setItemStatus,
 } from "@recall/db";
 import { type Logger, withContextFields } from "@recall/observability";
 import type { FetchPage } from "./fetch-page";
+import type { DownloadVoice } from "./telegram-files";
 
 export interface ProcessDeps {
   db: Database;
   ai: AiProvider;
   fetchPage: FetchPage;
   logger: Logger;
+  /** Without it (no bot token) voice items wait in the queue. */
+  downloadVoice?: DownloadVoice | undefined;
 }
 
 export type ProcessOutcome = "ready" | "skipped" | "deferred";
 
-/** Item types this worker processes now; voice waits for transcription (T7). */
-export const PROCESSABLE_TYPES: Item["type"][] = ["link", "note", "telegram_post"];
+export const ALL_TYPES: Item["type"][] = ["link", "note", "telegram_post", "voice"];
+
+async function transcribe(item: Item, deps: ProcessDeps, download: DownloadVoice): Promise<string> {
+  if (item.rawText) return item.rawText; // transcribed on an earlier attempt; don't pay twice
+  if (!item.telegramFileId) throw new Error("voice item has no telegram file id");
+  const { data, filename } = await download(item.telegramFileId);
+  const transcript = (
+    await deps.ai.transcribe(
+      { data, filename, mimeType: "audio/ogg", durationSec: item.mediaDurationSec ?? undefined },
+      { purpose: "transcribe_voice", userId: item.userId },
+    )
+  ).trim();
+  if (!transcript) throw new Error("empty transcript");
+  await setItemRawText(deps.db, item.id, transcript);
+  return transcript;
+}
 
 async function sourceText(item: Item, deps: ProcessDeps) {
   if (item.type === "link" && item.sourceUrl) {
@@ -48,13 +66,16 @@ export function processItem(deps: ProcessDeps, itemId: string): Promise<ProcessO
   return withContextFields({ itemId }, async () => {
     const item = await claimItem(deps.db, itemId);
     if (!item) return "skipped";
-    if (!PROCESSABLE_TYPES.includes(item.type)) {
+    if (item.type === "voice" && !deps.downloadVoice) {
       await releaseItem(deps.db, item.id);
       return "deferred";
     }
     return withContextFields({ userId: item.userId }, async () => {
       try {
-        const { text, pageTitle } = await sourceText(item, deps);
+        const { text, pageTitle } =
+          item.type === "voice" && deps.downloadVoice
+            ? { text: await transcribe(item, deps, deps.downloadVoice), pageTitle: null }
+            : await sourceText(item, deps);
         if (!text.trim()) throw new Error("item has no text to analyse");
         const analysis = await analyzeItem(deps.ai, {
           userId: item.userId,

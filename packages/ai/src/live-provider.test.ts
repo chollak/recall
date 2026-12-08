@@ -138,4 +138,20 @@ describe("LiveAiProvider", () => {
     await expect(ai.generateText({ ...base, tier: "fast" })).resolves.toBe("ok");
     expect(onRecordError).toHaveBeenCalledOnce();
   });
+
+  it("prices speech-to-text by the minute", async () => {
+    const records: AiCallRecord[] = [];
+    const openai = {
+      audio: { transcriptions: { create: vi.fn().mockResolvedValue({ text: "привет" }) } },
+    } as unknown as OpenAI;
+    const ai = new LiveAiProvider({ openai, recorder: (r) => void records.push(r) });
+    const audio = {
+      data: new Uint8Array([1]),
+      filename: "v.ogg",
+      mimeType: "audio/ogg",
+      durationSec: 90,
+    };
+    await expect(ai.transcribe(audio, { purpose: "transcribe" })).resolves.toBe("привет");
+    expect(records[0]?.costUsd).toBeCloseTo(0.0045);
+  });
 });

@@ -48,6 +48,8 @@ export interface AudioInput {
   data: Uint8Array;
   filename: string;
   mimeType: string;
+  /** Length in seconds, for cost; Telegram reports it with every voice message. */
+  durationSec?: number | undefined;
 }
 
 export interface AiProvider {

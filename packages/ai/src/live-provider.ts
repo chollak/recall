@@ -91,10 +91,14 @@ export class LiveAiProvider implements AiProvider {
         model: TRANSCRIPTION_MODEL,
         file,
       });
-      // Per-minute pricing; cost tracking for speech-to-text lands with the voice task (T7).
       return {
         result: response.text,
-        usage: { model: TRANSCRIPTION_MODEL, tokensIn: 0, tokensOut: 0 },
+        usage: {
+          model: TRANSCRIPTION_MODEL,
+          tokensIn: 0,
+          tokensOut: 0,
+          audioSeconds: audio.durationSec ?? 0,
+        },
       };
     });
   }

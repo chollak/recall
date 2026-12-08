@@ -65,7 +65,35 @@ describe("processItem", () => {
     expect((await getItem(handle.db, userId, item.id))?.cleanText).toBe("статья про ии");
   });
 
-  it("leaves voice notes for transcription", async () => {
+  it("transcribes a voice note once, then tags it like a note", async () => {
+    const downloadVoice = vi.fn(async () => ({ data: new Uint8Array([1]), filename: "v.oga" }));
+    const d = deps({ downloadVoice });
+    d.ai.transcribeAs("  купить молоко и позвонить Азизу  ");
+    const item = await createItem(handle.db, userId, {
+      type: "voice",
+      telegramFileId: "file-1",
+      mediaDurationSec: 7,
+    });
+    await expect(processItem(d, item.id)).resolves.toBe("ready");
+    expect(downloadVoice).toHaveBeenCalledWith("file-1");
+    const saved = await getItem(handle.db, userId, item.id);
+    expect(saved).toMatchObject({ status: "ready", rawText: "купить молоко и позвонить Азизу" });
+    expect(d.ai.calls.map((c) => c.method)).toEqual(["transcribe", "generateObject"]);
+  });
+
+  it("does not pay for a second transcription when only the analysis failed", async () => {
+    const downloadVoice = vi.fn(async () => ({ data: new Uint8Array([1]), filename: "v.oga" }));
+    const d = deps({ downloadVoice });
+    d.ai.transcribeAs("мысль голосом");
+    d.ai.respondWith("analyze_item", { title: "", summary: "", tags: [] });
+    const item = await createItem(handle.db, userId, { type: "voice", telegramFileId: "file-2" });
+    await expect(processItem(d, item.id)).rejects.toThrow();
+    d.ai.respondWith("analyze_item", { title: "Мысль", summary: "Коротко.", tags: [] });
+    await expect(processItem(d, item.id)).resolves.toBe("ready");
+    expect(downloadVoice).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves voice notes queued when transcription isn't configured", async () => {
     const item = await createItem(handle.db, userId, { type: "voice" });
     await expect(processItem(deps(), item.id)).resolves.toBe("deferred");
     expect((await getItem(handle.db, userId, item.id))?.status).toBe("new");
