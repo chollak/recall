@@ -10,6 +10,7 @@ export const botEnvSchema = envSchema
     NODE_ENV: true,
     DATABASE_URL: true,
     TELEGRAM_BOT_TOKEN: true,
+    OPENAI_API_KEY: true,
     BETTERSTACK_SOURCE_TOKEN: true,
     BETTERSTACK_INGESTING_HOST: true,
   })

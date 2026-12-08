@@ -1,7 +1,9 @@
 import { createServer } from "node:http";
+import { createLiveAiProvider } from "@recall/ai";
 import { parseEnv } from "@recall/core";
+import { answerQuestion } from "@recall/core/chat";
 import { enqueueProcessItem, startQueue } from "@recall/core/queue";
-import { createDb } from "@recall/db";
+import { createDb, recordAiCall } from "@recall/db";
 import { createLogger } from "@recall/observability";
 import { webhookCallback } from "grammy";
 import { createBot } from "./bot";
@@ -16,11 +18,17 @@ const logger = createLogger({
       : undefined,
 });
 const database = createDb(env.DATABASE_URL, { max: 5 });
+const ai = createLiveAiProvider({
+  openaiApiKey: env.OPENAI_API_KEY,
+  recorder: (record) => recordAiCall(database.db, record),
+  onRecordError: (err) => logger.warn({ err }, "failed to record AI call"),
+});
 const queue = await startQueue(env.DATABASE_URL);
 queue.on("error", (err) => logger.error({ err }, "queue error"));
 const bot = createBot(env.TELEGRAM_BOT_TOKEN, {
   db: database.db,
   logger,
+  ask: (userId, question) => answerQuestion({ db: database.db, ai }, userId, question),
   onItemSaved: async (item) => {
     await enqueueProcessItem(queue, item.id);
   },

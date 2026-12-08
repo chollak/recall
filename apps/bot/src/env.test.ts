@@ -2,7 +2,11 @@ import { EnvError, parseEnv } from "@recall/core";
 import { describe, expect, it } from "vitest";
 import { botEnvSchema } from "./env";
 
-const base = { DATABASE_URL: "postgres://u:p@localhost:5432/db", TELEGRAM_BOT_TOKEN: "1:abc" };
+const base = {
+  DATABASE_URL: "postgres://u:p@localhost:5432/db",
+  TELEGRAM_BOT_TOKEN: "1:abc",
+  OPENAI_API_KEY: "sk-test",
+};
 
 describe("bot env", () => {
   it("long-polls by default on port 3001", () => {

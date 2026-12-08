@@ -9,7 +9,8 @@
     "./extract": "./src/extract.ts",
     "./analyze": "./src/analyze.ts",
     "./chunk": "./src/chunk.ts",
-    "./search": "./src/search.ts"
+    "./search": "./src/search.ts",
+    "./chat": "./src/chat.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",
