@@ -127,6 +127,8 @@ export async function recordAiCall(
 /** Stores the transcript of a voice item as its text, so search and chat see what was said. */
 export async function setItemRawText(db: Database, id: string, rawText: string): Promise<void> {
   await db.update(items).set({ rawText, updatedAt: new Date() }).where(eq(items.id, id));
+}
+
 /** Tag names for a page of items in one query, keyed by item id. */
 export async function listTagsForItems(
   db: Database,
