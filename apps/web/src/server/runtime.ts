@@ -1,5 +1,6 @@
+import { type AiProvider, createLiveAiProvider } from "@recall/ai";
 import { envSchema, parseEnv } from "@recall/core";
-import { createDb, type DbHandle } from "@recall/db";
+import { createDb, type DbHandle, recordAiCall } from "@recall/db";
 import { createLogger, type Logger } from "@recall/observability";
 
 const webEnv = envSchema.pick({
@@ -36,4 +37,19 @@ export function getLogger(): Logger {
     logger = createLogger({ service: "web", betterStack });
   }
   return logger;
+}
+
+let ai: AiProvider | undefined;
+
+/** Search and chat need OpenAI; the rest of the site works without the key. */
+export function getAi(): AiProvider {
+  if (!ai) {
+    const { OPENAI_API_KEY } = parseEnv(envSchema.pick({ OPENAI_API_KEY: true }));
+    ai = createLiveAiProvider({
+      openaiApiKey: OPENAI_API_KEY,
+      recorder: (record) => recordAiCall(getDb().db, record),
+      onRecordError: (err) => getLogger().warn({ err }, "failed to record AI call"),
+    });
+  }
+  return ai;
 }

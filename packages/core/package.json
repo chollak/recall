@@ -8,7 +8,8 @@
     "./queue": "./src/queue.ts",
     "./extract": "./src/extract.ts",
     "./analyze": "./src/analyze.ts",
-    "./chunk": "./src/chunk.ts"
+    "./chunk": "./src/chunk.ts",
+    "./search": "./src/search.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",
@@ -17,6 +18,7 @@
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
     "@recall/ai": "workspace:*",
+    "@recall/db": "workspace:*",
     "linkedom": "^0.18.15",
     "pg-boss": "^12.41.0",
     "zod": "^4.6.7"

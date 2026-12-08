@@ -12,6 +12,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@recall/ai": "workspace:*",
     "@recall/core": "workspace:*",
     "@recall/db": "workspace:*",
     "@recall/observability": "workspace:*",
