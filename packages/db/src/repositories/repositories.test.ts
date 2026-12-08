@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { schema } from "../index";
 import { createTestDb, type TestDb } from "../testing/test-db";
-import { createItem, getItem, listItems, setItemStatus } from "./items";
+import { createItem, getItem, listItems, saveTelegramItem, setItemStatus } from "./items";
 import { upsertTelegramUser } from "./users";
 
 let handle: TestDb;
@@ -105,5 +105,19 @@ describe("items", () => {
       status: "ready",
       error: null,
     });
+  });
+
+  it("saves one Telegram message once, even when the webhook is retried", async () => {
+    const user = await upsertTelegramUser(handle.db, { telegramId: 6 });
+    const other = await upsertTelegramUser(handle.db, { telegramId: 7 });
+    const input = { type: "note" as const, rawText: "мысль", telegramMessageId: 42 };
+    const first = await saveTelegramItem(handle.db, user.id, input);
+    const retry = await saveTelegramItem(handle.db, user.id, input);
+    expect(first.created).toBe(true);
+    expect(retry).toEqual({ item: first.item, created: false });
+    // Message ids are per chat, so another user's message 42 is a different item.
+    const foreign = await saveTelegramItem(handle.db, other.id, input);
+    expect(foreign.created).toBe(true);
+    expect(foreign.item.id).not.toBe(first.item.id);
   });
 });

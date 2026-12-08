@@ -5,7 +5,14 @@ import { items } from "../schema";
 export type Item = typeof items.$inferSelect;
 export type NewItem = Pick<
   typeof items.$inferInsert,
-  "type" | "sourceUrl" | "rawText" | "title" | "telegramMessageId" | "createdAt"
+  | "type"
+  | "sourceUrl"
+  | "rawText"
+  | "title"
+  | "telegramMessageId"
+  | "telegramFileId"
+  | "mediaDurationSec"
+  | "createdAt"
 >;
 /** Position in the feed; pass the last item's values to get the next page. */
 export type ItemCursor = Pick<Item, "createdAt" | "id">;
@@ -18,6 +25,30 @@ export async function createItem(db: Database, userId: string, input: NewItem): 
     .returning();
   if (!item) throw new Error("createItem returned no row");
   return item;
+}
+
+/**
+ * Idempotent save of a Telegram message: a webhook retry of the same message
+ * returns the existing item with `created: false` instead of a duplicate.
+ */
+export async function saveTelegramItem(
+  db: Database,
+  userId: string,
+  input: NewItem & { telegramMessageId: number },
+): Promise<{ item: Item; created: boolean }> {
+  const [inserted] = await db
+    .insert(items)
+    .values({ ...input, userId })
+    .onConflictDoNothing({ target: [items.userId, items.telegramMessageId] })
+    .returning();
+  if (inserted) return { item: inserted, created: true };
+  const [existing] = await db
+    .select()
+    .from(items)
+    .where(and(eq(items.userId, userId), eq(items.telegramMessageId, input.telegramMessageId)))
+    .limit(1);
+  if (!existing) throw new Error("saveTelegramItem: conflict without an existing row");
+  return { item: existing, created: false };
 }
 
 /** Scoped by user: another user's item id returns undefined, never their data. */

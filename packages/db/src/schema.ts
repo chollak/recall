@@ -74,12 +74,17 @@ export const items = pgTable(
     summary: text("summary"),
     error: text("error"),
     telegramMessageId: bigint("telegram_message_id", { mode: "number" }),
+    /** Telegram file_id of a voice or audio message; the worker downloads it for transcription. */
+    telegramFileId: text("telegram_file_id"),
+    mediaDurationSec: integer("media_duration_sec"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index("items_user_created_idx").on(t.userId, t.createdAt.desc()),
     index("items_user_status_idx").on(t.userId, t.status),
+    // Telegram retries webhooks; one message must become one item.
+    uniqueIndex("items_user_tg_message_uq").on(t.userId, t.telegramMessageId),
   ],
 );
 
