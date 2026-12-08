@@ -9,6 +9,7 @@ import {
 } from "@recall/core/queue";
 import { createDb, listStaleNewItemIds, listUnindexedItems, recordAiCall } from "@recall/db";
 import { createLogger, newRequestId, runWithContext } from "@recall/observability";
+import { sendWeeklyDigests } from "./digest";
 import { createFetchPage } from "./fetch-page";
 import { indexItem } from "./index-item";
 import { ALL_TYPES, processItem } from "./process-item";
@@ -70,6 +71,8 @@ const sweep = setInterval(() => {
       if (ids.length) logger.info({ count: ids.length }, "re-queued stale items");
       const reminded = await deliverDueReminders({ ...deps, sendMessage: deps.sendMessage });
       if (reminded) logger.info({ count: reminded }, "reminders sent");
+      const digests = await sendWeeklyDigests(deps);
+      if (digests) logger.info({ count: digests }, "weekly digests sent");
       // Backfill: items processed before indexing existed, or seeded demo data.
       for (const item of await listUnindexedItems(database.db, 20)) {
         await indexItem(deps, {
