@@ -1,3 +1,4 @@
+import type { ChatAnswer } from "@recall/core/chat";
 import {
   confirmLoginRequest,
   type Database,
@@ -13,6 +14,8 @@ import { type Capture, classifyMessage } from "./classify";
 export interface BotDeps {
   db: Database;
   logger: Logger;
+  /** Answers /ask questions over the user's base (RAG); without it /ask says it's unavailable. */
+  ask?: ((userId: string, question: string) => Promise<ChatAnswer>) | undefined;
   /** Called after a new item is stored, e.g. to queue AI processing. */
   onItemSaved?: ((item: Item) => Promise<void>) | undefined;
 }
@@ -20,7 +23,9 @@ export interface BotDeps {
 export const TEXT = {
   welcome:
     "Привет! Я Recall, ваш второй мозг.\n\nПрисылайте ссылки, заметки, голосовые и пересланные посты, я всё сохраню, а ИИ разберёт и свяжет записи.\n\nВеб-версия: войдите через кнопку «Войти через Telegram».",
-  help: "Просто пришлите ссылку, текст, голосовое или перешлите пост из канала. /start покажет приветствие.",
+  help: "Просто пришлите ссылку, текст, голосовое или перешлите пост из канала.\n\n/ask вопрос — спросить свою базу, например: /ask что я сохранял про поиск?",
+  askUsage: "Напишите вопрос после команды, например: /ask что я сохранял про поиск?",
+  askUnavailable: "Вопросы к базе пока недоступны.",
   loginOk: "Готово, вы вошли. Вернитесь в браузер, страница откроется сама.",
   loginExpired: "Ссылка для входа устарела. Обновите страницу входа и нажмите кнопку ещё раз.",
   unsupported: "Пока я умею сохранять текст, ссылки, голосовые и посты из каналов.",
@@ -36,6 +41,13 @@ const SAVED: Record<Capture["type"], string> = {
 };
 
 const LOGIN_PREFIX = "login_";
+
+/** Plain text (no parse mode), so nothing in titles or answers needs escaping. */
+export function formatAnswer({ answer, citations }: ChatAnswer): string {
+  if (citations.length === 0) return answer;
+  const lines = citations.map((c) => `[${c.n}] ${c.title}${c.url ? ` — ${c.url}` : ""}`);
+  return `${answer}\n\nИсточники:\n${lines.join("\n")}`;
+}
 
 function displayName(from: TelegramUser): string {
   return [from.first_name, from.last_name].filter(Boolean).join(" ");
@@ -100,6 +112,19 @@ export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): 
   });
 
   dm.command("help", (ctx) => ctx.reply(TEXT.help));
+
+  dm.command("ask", async (ctx) => {
+    const question = ctx.match.trim();
+    if (!question) return void (await ctx.reply(TEXT.askUsage));
+    if (!deps.ask) return void (await ctx.reply(TEXT.askUnavailable));
+    const user = await currentUser(ctx, db);
+    await withContextFields({ userId: user.id }, async () => {
+      await ctx.replyWithChatAction("typing");
+      const result = await deps.ask?.(user.id, question.slice(0, 500));
+      if (result)
+        await ctx.reply(formatAnswer(result), { link_preview_options: { is_disabled: true } });
+    });
+  });
 
   dm.on("message", async (ctx) => {
     const user = await currentUser(ctx, db);

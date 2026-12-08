@@ -32,6 +32,10 @@ let handle: TestDb;
 let bot: Bot;
 let sent: { method: string; payload: Record<string, unknown> }[];
 const onItemSaved = vi.fn(async () => undefined);
+const ask = vi.fn(async (_userId: string, _question: string) => ({
+  answer: "PARA делит заметки на четыре папки [1].",
+  citations: [{ n: 1, itemId: "i1", title: "Метод PARA", url: "https://fortelabs.com/blog/para/" }],
+}));
 let updateId = 0;
 let messageId = 0;
 
@@ -56,7 +60,12 @@ beforeAll(async () => {
   handle = await createTestDb();
   bot = createBot(
     "test-token",
-    { db: handle.db, logger: createLogger({ service: "bot-test", level: "silent" }), onItemSaved },
+    {
+      db: handle.db,
+      logger: createLogger({ service: "bot-test", level: "silent" }),
+      onItemSaved,
+      ask,
+    },
     botInfo,
   );
   // Intercept every Bot API call: nothing leaves the process.
@@ -123,6 +132,16 @@ describe("bot", () => {
   it("explains what it can't save yet", async () => {
     await bot.handleUpdate(update({ sticker: {} as NonNullable<Message["sticker"]> }));
     expect(replies()).toEqual([TEXT.unsupported]);
+  });
+
+  it("answers /ask with sources and explains empty questions", async () => {
+    await bot.handleUpdate(command("/ask что такое PARA?"));
+    await bot.handleUpdate(command("/ask"));
+    expect(ask).toHaveBeenCalledWith((await me()).id, "что такое PARA?");
+    expect(replies()).toEqual([
+      "PARA делит заметки на четыре папки [1].\n\nИсточники:\n[1] Метод PARA — https://fortelabs.com/blog/para/",
+      TEXT.askUsage,
+    ]);
   });
 
   it("ignores group chats", async () => {
