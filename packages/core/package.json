@@ -11,7 +11,8 @@
     "./chunk": "./src/chunk.ts",
     "./search": "./src/search.ts",
     "./chat": "./src/chat.ts",
-    "./import": "./src/import.ts"
+    "./import": "./src/import.ts",
+    "./digest": "./src/digest.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",
