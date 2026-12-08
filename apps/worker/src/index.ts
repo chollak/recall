@@ -1,2 +1,75 @@
-// Background worker entry point. pg-boss queue and processing jobs arrive in task T6.
-process.stdout.write("[worker] skeleton started; jobs land in T6\n");
+import { createLiveAiProvider } from "@recall/ai";
+import { envSchema, parseEnv } from "@recall/core";
+import {
+  enqueueProcessItem,
+  PROCESS_ITEM_QUEUE,
+  type ProcessItemJob,
+  processItemJob,
+  startQueue,
+} from "@recall/core/queue";
+import { createDb, listStaleNewItemIds, recordAiCall } from "@recall/db";
+import { createLogger, newRequestId, runWithContext } from "@recall/observability";
+import { createFetchPage } from "./fetch-page";
+import { PROCESSABLE_TYPES, processItem } from "./process-item";
+
+const env = parseEnv(
+  envSchema.pick({
+    NODE_ENV: true,
+    DATABASE_URL: true,
+    OPENAI_API_KEY: true,
+    BETTERSTACK_SOURCE_TOKEN: true,
+    BETTERSTACK_INGESTING_HOST: true,
+  }),
+);
+const logger = createLogger({
+  service: "worker",
+  betterStack:
+    env.BETTERSTACK_SOURCE_TOKEN && env.BETTERSTACK_INGESTING_HOST
+      ? { sourceToken: env.BETTERSTACK_SOURCE_TOKEN, ingestingHost: env.BETTERSTACK_INGESTING_HOST }
+      : undefined,
+});
+const database = createDb(env.DATABASE_URL, { max: 5 });
+const ai = createLiveAiProvider({
+  openaiApiKey: env.OPENAI_API_KEY,
+  recorder: (record) => recordAiCall(database.db, record),
+  onRecordError: (err) => logger.warn({ err }, "failed to record AI call"),
+});
+const deps = { db: database.db, ai, fetchPage: createFetchPage(), logger };
+
+const boss = await startQueue(env.DATABASE_URL);
+boss.on("error", (err) => logger.error({ err }, "queue error"));
+
+await boss.work<ProcessItemJob>(PROCESS_ITEM_QUEUE, { batchSize: 1 }, async ([job]) => {
+  if (!job) return;
+  const { itemId } = processItemJob.parse(job.data);
+  await runWithContext({ requestId: `job-${job.id}` }, () => processItem(deps, itemId));
+});
+
+/** Re-queues items whose job never made it (e.g. the queue was down when the bot saved them). */
+const SWEEP_MS = 60_000;
+const sweep = setInterval(() => {
+  void runWithContext({ requestId: newRequestId() }, async () => {
+    try {
+      const ids = await listStaleNewItemIds(database.db, {
+        olderThan: new Date(Date.now() - SWEEP_MS),
+        types: PROCESSABLE_TYPES,
+      });
+      for (const id of ids) await enqueueProcessItem(boss, id);
+      if (ids.length) logger.info({ count: ids.length }, "re-queued stale items");
+    } catch (err) {
+      logger.error({ err }, "sweep failed");
+    }
+  });
+}, SWEEP_MS);
+
+logger.info("worker started");
+
+async function shutdown(signal: string) {
+  logger.info({ signal }, "worker stopping");
+  clearInterval(sweep);
+  await boss.stop({ graceful: true });
+  await database.close();
+  process.exit(0);
+}
+process.once("SIGINT", () => void shutdown("SIGINT"));
+process.once("SIGTERM", () => void shutdown("SIGTERM"));

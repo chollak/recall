@@ -1,0 +1,32 @@
+import { PgBoss } from "pg-boss";
+import { z } from "zod";
+
+/** One job per item: fetch, extract, summarise, tag. */
+export const PROCESS_ITEM_QUEUE = "process-item";
+
+export const processItemJob = z.object({ itemId: z.uuid() });
+export type ProcessItemJob = z.infer<typeof processItemJob>;
+
+/**
+ * Starts pg-boss on the app database (its tables live in the `pgboss` schema) and makes
+ * sure our queues exist. Policy `short` keeps at most one queued job per item, so the bot
+ * and the sweeper can both enqueue the same item without doing the work twice.
+ */
+export async function startQueue(databaseUrl: string): Promise<PgBoss> {
+  const boss = new PgBoss(databaseUrl);
+  await boss.start();
+  await boss.createQueue(PROCESS_ITEM_QUEUE, {
+    policy: "short",
+    retryLimit: 3,
+    retryDelay: 30,
+    retryBackoff: true,
+    expireInSeconds: 300,
+  });
+  return boss;
+}
+
+export function enqueueProcessItem(boss: PgBoss, itemId: string): Promise<string | null> {
+  return boss.send(PROCESS_ITEM_QUEUE, { itemId } satisfies ProcessItemJob, {
+    singletonKey: itemId,
+  });
+}

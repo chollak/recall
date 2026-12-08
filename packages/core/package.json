@@ -4,13 +4,20 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./queue": "./src/queue.ts",
+    "./extract": "./src/extract.ts",
+    "./analyze": "./src/analyze.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "@recall/ai": "workspace:*",
+    "linkedom": "^0.18.15",
+    "pg-boss": "^12.41.0",
     "zod": "^4.6.7"
   }
 }

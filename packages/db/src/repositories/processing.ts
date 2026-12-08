@@ -1,0 +1,125 @@
+import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import type { Database } from "../client";
+import { aiCalls, items, itemTags, tags } from "../schema";
+import type { Item } from "./items";
+
+/**
+ * Worker-side: takes an item for processing. Returns undefined if it is gone, already
+ * done, or another worker holds it, so a duplicate job is a no-op.
+ */
+export async function claimItem(db: Database, id: string): Promise<Item | undefined> {
+  const [item] = await db
+    .update(items)
+    .set({ status: "processing", error: null, updatedAt: new Date() })
+    .where(and(eq(items.id, id), inArray(items.status, ["new", "failed"])))
+    .returning();
+  return item;
+}
+
+/** Puts a claimed item back, e.g. when its type is handled by a later task. */
+export async function releaseItem(db: Database, id: string): Promise<void> {
+  await db.update(items).set({ status: "new" }).where(eq(items.id, id));
+}
+
+export interface ItemAnalysis {
+  title: string;
+  summary: string;
+  cleanText: string;
+  tags: string[];
+}
+
+/** Saves the AI result and AI tags in one transaction and marks the item ready. */
+export async function completeItem(
+  db: Database,
+  item: Pick<Item, "id" | "userId">,
+  result: ItemAnalysis,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx
+      .update(items)
+      .set({
+        title: result.title,
+        summary: result.summary,
+        cleanText: result.cleanText,
+        status: "ready",
+        error: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(items.id, item.id));
+    if (result.tags.length === 0) return;
+    await tx
+      .insert(tags)
+      .values(result.tags.map((name) => ({ userId: item.userId, name })))
+      .onConflictDoNothing({ target: [tags.userId, tags.name] });
+    const rows = await tx
+      .select({ id: tags.id })
+      .from(tags)
+      .where(and(eq(tags.userId, item.userId), inArray(tags.name, result.tags)));
+    await tx
+      .insert(itemTags)
+      .values(rows.map((t) => ({ itemId: item.id, tagId: t.id, source: "ai" as const })))
+      .onConflictDoNothing();
+  });
+}
+
+/** The user's tag vocabulary, most used first, so the AI reuses tags instead of inventing synonyms. */
+export async function listUserTagNames(
+  db: Database,
+  userId: string,
+  limit = 50,
+): Promise<string[]> {
+  const rows = await db
+    .select({ name: tags.name })
+    .from(tags)
+    .leftJoin(itemTags, eq(itemTags.tagId, tags.id))
+    .where(eq(tags.userId, userId))
+    .groupBy(tags.id, tags.name)
+    .orderBy(sql`count(${itemTags.itemId}) desc`, asc(tags.name))
+    .limit(limit);
+  return rows.map((r) => r.name);
+}
+
+export async function listItemTagNames(
+  db: Database,
+  userId: string,
+  itemId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ name: tags.name })
+    .from(itemTags)
+    .innerJoin(tags, eq(tags.id, itemTags.tagId))
+    .where(and(eq(tags.userId, userId), eq(itemTags.itemId, itemId)))
+    .orderBy(asc(tags.name));
+  return rows.map((r) => r.name);
+}
+
+/** Items still `new` after `olderThan`: their job was lost (e.g. queue down when saved). */
+export async function listStaleNewItemIds(
+  db: Database,
+  options: { olderThan: Date; types: Item["type"][]; limit?: number },
+): Promise<string[]> {
+  const { olderThan, types, limit = 100 } = options;
+  if (types.length === 0) return [];
+  const rows = await db
+    .select({ id: items.id })
+    .from(items)
+    .where(and(eq(items.status, "new"), inArray(items.type, types), lt(items.createdAt, olderThan)))
+    .orderBy(asc(items.createdAt))
+    .limit(limit);
+  return rows.map((r) => r.id);
+}
+
+export async function recordAiCall(
+  db: Database,
+  record: {
+    userId: string | null;
+    purpose: string;
+    model: string;
+    tokensIn: number;
+    tokensOut: number;
+    costUsd: number;
+    latencyMs: number;
+  },
+): Promise<void> {
+  await db.insert(aiCalls).values({ ...record, costUsd: record.costUsd.toFixed(6) });
+}

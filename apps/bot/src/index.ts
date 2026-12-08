@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { parseEnv } from "@recall/core";
+import { enqueueProcessItem, startQueue } from "@recall/core/queue";
 import { createDb } from "@recall/db";
 import { createLogger } from "@recall/observability";
 import { webhookCallback } from "grammy";
@@ -15,11 +16,20 @@ const logger = createLogger({
       : undefined,
 });
 const database = createDb(env.DATABASE_URL, { max: 5 });
-const bot = createBot(env.TELEGRAM_BOT_TOKEN, { db: database.db, logger });
+const queue = await startQueue(env.DATABASE_URL);
+queue.on("error", (err) => logger.error({ err }, "queue error"));
+const bot = createBot(env.TELEGRAM_BOT_TOKEN, {
+  db: database.db,
+  logger,
+  onItemSaved: async (item) => {
+    await enqueueProcessItem(queue, item.id);
+  },
+});
 
 async function shutdown(signal: string) {
   logger.info({ signal }, "bot stopping");
   await bot.stop();
+  await queue.stop({ graceful: true });
   await database.close();
   process.exit(0);
 }
