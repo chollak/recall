@@ -211,6 +211,22 @@ export const reminders = pgTable(
   (t) => [index("reminders_due_idx").on(t.status, t.remindAt)],
 );
 
+/** One weekly digest per user and week; the row is the lock that stops a second send. */
+export const digests = pgTable(
+  "digests",
+  {
+    id: id(),
+    userId: userRef(),
+    /** Monday 00:00 of the digest's week, in the user's zone. */
+    periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
+    itemCount: integer("item_count").notNull().default(0),
+    text: text("text"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("digests_user_period_uq").on(t.userId, t.periodStart)],
+);
+
 export const aiCalls = pgTable(
   "ai_calls",
   {
