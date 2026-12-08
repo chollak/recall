@@ -9,6 +9,8 @@ export const envSchema = z.object({
   DATABASE_URL: z.url(),
   TELEGRAM_BOT_TOKEN: z.string().min(1),
   TELEGRAM_WEBHOOK_SECRET: z.string().min(16),
+  /** Bot username without @, used for the web login deep link. */
+  TELEGRAM_BOT_USERNAME: z.string().min(1),
   ANTHROPIC_API_KEY: z.string().min(1),
   OPENAI_API_KEY: z.string().min(1),
   BETTERSTACK_SOURCE_TOKEN: z.string().min(1).optional(),

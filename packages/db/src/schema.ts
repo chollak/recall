@@ -218,3 +218,32 @@ export const aiCalls = pgTable(
   },
   (t) => [index("ai_calls_user_created_idx").on(t.userId, t.createdAt)],
 );
+
+export const loginRequestStatusEnum = pgEnum("login_request_status", [
+  "pending",
+  "confirmed",
+  "consumed",
+]);
+
+/** Web login confirmed in the Telegram bot: the browser polls by id, the bot confirms by code. */
+export const loginRequests = pgTable("login_requests", {
+  id: id(),
+  code: text("code").notNull().unique(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  status: loginRequestStatusEnum("status").notNull().default("pending"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
+
+/** Browser sessions; only the SHA-256 of the cookie token is stored. */
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: id(),
+    userId: userRef(),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("sessions_user_idx").on(t.userId)],
+);
