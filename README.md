@@ -24,6 +24,8 @@ username в `.env` (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`). Без `BOT_
 работает через long polling, так что туннель не нужен. Если у токена уже стоит вебхук (это боевой
 бот), локальный запуск остановится с ошибкой, чтобы не перехватить продакшен.
 
+Демо-данные для локальной базы: `pnpm db:seed` (удалить только их: `pnpm db:seed --reset`).
+
 Проверки: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`.
 
 Правила для разработчиков и ИИ-агентов: [CLAUDE.md](CLAUDE.md).

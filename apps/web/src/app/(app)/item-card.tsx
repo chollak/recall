@@ -1,0 +1,63 @@
+import type { Item } from "@recall/db";
+import { displayTitle, domainOf, statusLabel, TYPE_LABEL } from "@/server/item-view";
+
+export function ItemCard({
+  item,
+  tags,
+  timezone,
+}: {
+  item: Item;
+  tags: string[];
+  timezone: string;
+}) {
+  const domain = domainOf(item.sourceUrl);
+  const href = domain ? item.sourceUrl : null;
+  const status = statusLabel(item);
+  const title = displayTitle(item);
+  return (
+    <li className="rounded-xl border border-neutral-200 bg-white p-4">
+      <div className="flex items-center gap-2 text-xs text-neutral-500">
+        <span>{TYPE_LABEL[item.type]}</span>
+        {href && domain && (
+          <>
+            <span aria-hidden>·</span>
+            <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline">
+              {domain} ↗
+            </a>
+          </>
+        )}
+      </div>
+      <h2 className="mt-1 font-medium">
+        {href ? (
+          <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline">
+            {title}
+          </a>
+        ) : (
+          title
+        )}
+      </h2>
+      {item.summary && <p className="mt-1 text-sm text-neutral-600">{item.summary}</p>}
+      {tags.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-1.5">
+          {tags.map((tag) => (
+            <li
+              key={tag}
+              className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700"
+            >
+              #{tag}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-2 text-xs text-neutral-400">
+        {item.createdAt.toLocaleString("ru-RU", { timeZone: timezone })}
+        {status && (
+          <span className={item.status === "failed" ? "text-red-600" : undefined}>
+            {" · "}
+            {status}
+          </span>
+        )}
+      </p>
+    </li>
+  );
+}

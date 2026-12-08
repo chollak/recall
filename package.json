@@ -15,7 +15,8 @@
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @recall/db db:migrate",
-    "db:generate": "pnpm --filter @recall/db db:generate"
+    "db:generate": "pnpm --filter @recall/db db:generate",
+    "db:seed": "pnpm --filter @recall/db db:seed"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",

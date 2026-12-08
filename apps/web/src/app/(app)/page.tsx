@@ -1,10 +1,17 @@
-import { listItems } from "@recall/db";
+import { listItems, listTagsForItems } from "@recall/db";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
+import { ItemCard } from "./item-card";
 
 export default async function FeedPage() {
   const user = await requireUser();
-  const items = await listItems(getDb().db, user.id, { limit: 50 });
+  const { db } = getDb();
+  const items = await listItems(db, user.id, { limit: 50 });
+  const tags = await listTagsForItems(
+    db,
+    user.id,
+    items.map((i) => i.id),
+  );
   if (items.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-neutral-300 p-8 text-center">
@@ -18,15 +25,12 @@ export default async function FeedPage() {
   return (
     <ul className="flex flex-col gap-3">
       {items.map((item) => (
-        <li key={item.id} className="rounded-xl border border-neutral-200 bg-white p-4">
-          <p className="font-medium">
-            {item.title ?? item.sourceUrl ?? item.rawText?.slice(0, 80)}
-          </p>
-          {item.summary && <p className="mt-1 text-sm text-neutral-600">{item.summary}</p>}
-          <p className="mt-2 text-xs text-neutral-400">
-            {item.createdAt.toLocaleString("ru-RU", { timeZone: user.timezone })} · {item.status}
-          </p>
-        </li>
+        <ItemCard
+          key={item.id}
+          item={item}
+          tags={tags.get(item.id) ?? []}
+          timezone={user.timezone}
+        />
       ))}
     </ul>
   );
