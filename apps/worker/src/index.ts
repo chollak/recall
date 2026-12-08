@@ -11,13 +11,15 @@ import { createDb, listStaleNewItemIds, listUnindexedItems, recordAiCall } from 
 import { createLogger, newRequestId, runWithContext } from "@recall/observability";
 import { createFetchPage } from "./fetch-page";
 import { indexItem } from "./index-item";
-import { PROCESSABLE_TYPES, processItem } from "./process-item";
+import { ALL_TYPES, processItem } from "./process-item";
+import { createVoiceDownloader } from "./telegram-files";
 
 const env = parseEnv(
   envSchema.pick({
     NODE_ENV: true,
     DATABASE_URL: true,
     OPENAI_API_KEY: true,
+    TELEGRAM_BOT_TOKEN: true,
     BETTERSTACK_SOURCE_TOKEN: true,
     BETTERSTACK_INGESTING_HOST: true,
   }),
@@ -35,7 +37,13 @@ const ai = createLiveAiProvider({
   recorder: (record) => recordAiCall(database.db, record),
   onRecordError: (err) => logger.warn({ err }, "failed to record AI call"),
 });
-const deps = { db: database.db, ai, fetchPage: createFetchPage(), logger };
+const deps = {
+  db: database.db,
+  ai,
+  fetchPage: createFetchPage(),
+  downloadVoice: createVoiceDownloader(env.TELEGRAM_BOT_TOKEN),
+  logger,
+};
 
 const boss = await startQueue(env.DATABASE_URL);
 boss.on("error", (err) => logger.error({ err }, "queue error"));
@@ -53,7 +61,7 @@ const sweep = setInterval(() => {
     try {
       const ids = await listStaleNewItemIds(database.db, {
         olderThan: new Date(Date.now() - SWEEP_MS),
-        types: PROCESSABLE_TYPES,
+        types: ALL_TYPES,
       });
       for (const id of ids) await enqueueProcessItem(boss, id);
       if (ids.length) logger.info({ count: ids.length }, "re-queued stale items");
