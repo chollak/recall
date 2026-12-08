@@ -1,4 +1,3 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import type OpenAI from "openai";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -8,6 +7,17 @@ import { costUsd } from "./pricing";
 import type { AiCallRecord } from "./types";
 
 const usage = { input_tokens: 1000, output_tokens: 200 };
+
+function reply(fields: Record<string, unknown> = {}) {
+  return {
+    model: "gpt-6-luna-2026-10-01",
+    status: "completed",
+    output: [{ type: "message", content: [{ type: "output_text", text: "hello" }] }],
+    output_text: "hello",
+    usage,
+    ...fields,
+  };
+}
 
 function setup(response: Record<string, unknown>) {
   const create = vi.fn().mockResolvedValue(response);
@@ -19,95 +29,85 @@ function setup(response: Record<string, unknown>) {
     ],
     usage: { prompt_tokens: 7 },
   });
-  const anthropic = { beta: { messages: { create, parse } } } as unknown as Anthropic;
-  const openai = { embeddings: { create: embeddings } } as unknown as OpenAI;
+  const openai = {
+    responses: { create, parse },
+    embeddings: { create: embeddings },
+  } as unknown as OpenAI;
   const records: AiCallRecord[] = [];
-  const ai = new LiveAiProvider({ anthropic, openai, recorder: (r) => void records.push(r) });
+  const ai = new LiveAiProvider({ openai, recorder: (r) => void records.push(r) });
   return { ai, create, parse, embeddings, records };
 }
 
 const base = { system: "sys", prompt: "hi", purpose: "test", userId: "u1" };
+const schema = z.object({ title: z.string() });
 
 describe("LiveAiProvider", () => {
-  it("uses Haiku at low effort without fallbacks for the fast tier", async () => {
-    const { ai, create } = setup({
-      model: "claude-haiku-5-5",
-      stop_reason: "end_turn",
-      usage,
-      content: [{ type: "text", text: "hello" }],
-    });
+  it("uses the small model at low effort for the fast tier, storing nothing", async () => {
+    const { ai, create } = setup(reply());
     await expect(ai.generateText({ ...base, tier: "fast" })).resolves.toBe("hello");
-    const params = create.mock.calls[0]?.[0];
-    expect(params).toMatchObject({ model: "claude-haiku-5-5", output_config: { effort: "low" } });
-    expect(params).not.toHaveProperty("fallbacks");
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      model: "gpt-6-luna",
+      instructions: "sys",
+      input: "hi",
+      reasoning: { effort: "low" },
+      store: false,
+    });
   });
 
-  it("uses Sonnet with server-side fallbacks for the smart tier", async () => {
-    const { ai, create } = setup({
-      model: "claude-sonnet-5-5",
-      stop_reason: "end_turn",
-      usage,
-      content: [{ type: "text", text: "a" }],
-    });
+  it("uses the larger model at medium effort for the smart tier", async () => {
+    const { ai, create } = setup(reply({ model: "gpt-6.2-sol" }));
     await ai.generateText({ ...base, tier: "smart" });
     expect(create.mock.calls[0]?.[0]).toMatchObject({
-      model: "claude-sonnet-5-5",
-      fallbacks: "default",
-      betas: ["server-side-fallback-2026-07-01"],
+      model: "gpt-6.2-sol",
+      reasoning: { effort: "medium" },
     });
   });
 
-  it("records usage and cost of the model that actually answered", async () => {
-    const { ai, records } = setup({
-      model: "claude-haiku-5-5",
-      stop_reason: "end_turn",
-      usage,
-      content: [],
-    });
+  it("records usage and cost of the snapshot that answered", async () => {
+    const { ai, records } = setup(reply());
     await ai.generateText({ ...base, tier: "fast" });
+    const cost = costUsd("gpt-6-luna-2026-10-01", 1000, 200);
+    expect(cost).toBeCloseTo(costUsd("gpt-6-luna", 1000, 200));
+    expect(cost).toBeGreaterThan(0);
     expect(records).toEqual([
       expect.objectContaining({
         userId: "u1",
         purpose: "test",
-        model: "claude-haiku-5-5",
+        model: "gpt-6-luna-2026-10-01",
         tokensIn: 1000,
         tokensOut: 200,
-        costUsd: costUsd("claude-haiku-5-5", 1000, 200),
+        costUsd: cost,
       }),
     ]);
   });
 
-  it("returns parsed structured output", async () => {
-    const { ai } = setup({
-      model: "claude-haiku-5-5",
-      stop_reason: "end_turn",
-      usage,
-      parsed_output: { title: "T" },
-    });
-    const schema = z.object({ title: z.string() });
+  it("returns parsed structured output with a JSON schema format", async () => {
+    const { ai, parse } = setup(reply({ output_parsed: { title: "T" } }));
     await expect(ai.generateObject({ ...base, tier: "fast", schema })).resolves.toEqual({
       title: "T",
+    });
+    expect(parse.mock.calls[0]?.[0]).toMatchObject({
+      text: { format: { type: "json_schema", name: "output" } },
     });
   });
 
   it("throws typed errors on refusal and on truncated output", async () => {
-    const schema = z.object({ title: z.string() });
-    const refused = setup({
-      model: "claude-sonnet-5-5",
-      stop_reason: "refusal",
-      stop_details: { category: "cyber" },
-      usage,
-      content: [],
-    });
+    const refused = setup(
+      reply({
+        output: [{ type: "message", content: [{ type: "refusal", refusal: "no" }] }],
+        output_text: "",
+      }),
+    );
     await expect(refused.ai.generateText({ ...base, tier: "smart" })).rejects.toBeInstanceOf(
       AiRefusalError,
     );
-    const cut = setup({
-      model: "claude-haiku-5-5",
-      stop_reason: "max_tokens",
-      usage,
-      parsed_output: null,
-    });
+    const cut = setup(
+      reply({
+        status: "incomplete",
+        incomplete_details: { reason: "max_output_tokens" },
+        output_parsed: null,
+      }),
+    );
     await expect(cut.ai.generateObject({ ...base, tier: "fast", schema })).rejects.toBeInstanceOf(
       AiOutputError,
     );
@@ -125,21 +125,11 @@ describe("LiveAiProvider", () => {
 
   it("never fails the call when the recorder throws", async () => {
     const onRecordError = vi.fn();
-    const anthropic = {
-      beta: {
-        messages: {
-          create: vi.fn().mockResolvedValue({
-            model: "claude-haiku-5-5",
-            stop_reason: "end_turn",
-            usage,
-            content: [{ type: "text", text: "ok" }],
-          }),
-        },
-      },
-    } as unknown as Anthropic;
+    const openai = {
+      responses: { create: vi.fn().mockResolvedValue(reply({ output_text: "ok" })) },
+    } as unknown as OpenAI;
     const ai = new LiveAiProvider({
-      anthropic,
-      openai: {} as OpenAI,
+      openai,
       recorder: () => {
         throw new Error("db down");
       },
