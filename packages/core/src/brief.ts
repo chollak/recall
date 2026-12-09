@@ -64,12 +64,59 @@ export async function briefQuestion(
   }
 }
 
+export interface UpcomingBirthday {
+  name: string;
+  relationToMe: string | null;
+  /** 0 = today. */
+  inDays: number;
+  /** Age they turn, when the year is known. */
+  turns: number | null;
+}
+
+/** Birthdays from `today` ("YYYY-MM-DD") within `days`, soonest first. */
+export function upcomingBirthdays(
+  people: { name: string; birthday: string; relationToMe: string | null }[],
+  today: string,
+  days = 7,
+): UpcomingBirthday[] {
+  const [y, m, d] = today.split("-").map(Number);
+  const start = Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1);
+  const out: UpcomingBirthday[] = [];
+  for (const p of people) {
+    const match = p.birthday.match(/^(\d{4}|-)-?(\d{2})-(\d{2})$/);
+    if (!match) continue;
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    for (const year of [y ?? 0, (y ?? 0) + 1]) {
+      const inDays = Math.round((Date.UTC(year, month - 1, day) - start) / 86_400_000);
+      if (inDays >= 0 && inDays <= days) {
+        const born = /^\d{4}$/.test(match[1] ?? "") ? Number(match[1]) : null;
+        out.push({
+          name: p.name,
+          relationToMe: p.relationToMe,
+          inDays,
+          turns: born ? year - born : null,
+        });
+        break;
+      }
+    }
+  }
+  return out.sort((a, b) => a.inDays - b.inDays || a.name.localeCompare(b.name));
+}
+
+function birthdayLine(b: UpcomingBirthday): string {
+  const who = b.relationToMe ? `${b.name} (${b.relationToMe})` : b.name;
+  const when = b.inDays === 0 ? "сегодня" : b.inDays === 1 ? "завтра" : `через ${b.inDays} дн.`;
+  return `— ${when}: ${who}${b.turns ? `, ${b.turns}` : ""}`;
+}
+
 /** Plain text (no parse mode) of the morning brief. */
 export function composeBrief(input: {
   thoughts: BriefThought[];
   question: string | null;
   pending: number;
   timeZone: string;
+  birthdays?: UpcomingBirthday[] | undefined;
 }): string {
   const date = new Intl.DateTimeFormat("ru-RU", {
     timeZone: input.timeZone,
@@ -93,6 +140,8 @@ export function composeBrief(input: {
   } else {
     parts.push("☀️ Доброе утро!");
   }
+  if (input.birthdays?.length)
+    parts.push(`🎂 Дни рождения:\n${input.birthdays.map(birthdayLine).join("\n")}`);
   if (input.question)
     parts.push(
       `🤔 Вопрос дня: ${input.question}\nОтветьте текстом или голосом, сохраню как заметку.`,

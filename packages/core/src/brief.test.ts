@@ -1,6 +1,6 @@
 import { FakeAiProvider } from "@recall/ai";
 import { describe, expect, it } from "vitest";
-import { briefQuestion, composeBrief, dueBriefDay, localClock } from "./brief";
+import { briefQuestion, composeBrief, dueBriefDay, localClock, upcomingBirthdays } from "./brief";
 
 const thought = {
   title: "Сжатие важнее хранения",
@@ -48,5 +48,28 @@ describe("brief", () => {
       await briefQuestion(new FakeAiProvider(), { userId: "u", thoughts: [thought] }),
     ).toBeNull();
     expect(await briefQuestion(ai, { userId: "u", thoughts: [] })).toBeNull();
+  });
+});
+
+describe("upcomingBirthdays", () => {
+  it("finds the next week's birthdays across the new year, with ages", () => {
+    const people = [
+      { name: "Азиз", birthday: "1990-12-31", relationToMe: "брат" },
+      { name: "Лола", birthday: "--01-02", relationToMe: null },
+      { name: "Далеко", birthday: "--06-01", relationToMe: null },
+    ];
+    const soon = upcomingBirthdays(people, "2026-12-30", 3);
+    expect(soon).toEqual([
+      { name: "Азиз", relationToMe: "брат", inDays: 1, turns: 36 },
+      { name: "Лола", relationToMe: null, inDays: 3, turns: null },
+    ]);
+    const text = composeBrief({
+      thoughts: [],
+      question: null,
+      pending: 0,
+      timeZone: "UTC",
+      birthdays: soon,
+    });
+    expect(text).toContain("🎂 Дни рождения:\n— завтра: Азиз (брат), 36\n— через 3 дн.: Лола");
   });
 });

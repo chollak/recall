@@ -54,6 +54,8 @@ export const users = pgTable("users", {
   telegramId: bigint("telegram_id", { mode: "number" }).unique(),
   displayName: text("display_name"),
   timezone: text("timezone").notNull().default("Asia/Tashkent"),
+  /** The person card that is the user themself (from contacts); relations on it are "to me". */
+  selfPersonId: uuid("self_person_id"),
   /** Morning brief in Telegram: on/off and the local hour it is sent at. */
   briefEnabled: boolean("brief_enabled").notNull().default(true),
   briefHour: smallint("brief_hour").notNull().default(9),
@@ -169,10 +171,22 @@ export const people = pgTable(
     knownDirectly: boolean("known_directly").notNull().default(true),
     tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
     embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
+    /** Where the card came from: typed or found by AI ("manual") or synced contacts ("icloud"). */
+    source: text("source").notNull().default("manual"),
+    /** vCard UID of a synced contact. */
+    externalId: text("external_id"),
+    /** "YYYY-MM-DD", or "--MM-DD" when the year is unknown. */
+    birthday: text("birthday"),
+    /** Who the person is to the user, e.g. «брат», «коллега». */
+    relationToMe: text("relation_to_me"),
+    org: text("org"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("people_user_name_idx").on(t.userId, t.name)],
+  (t) => [
+    index("people_user_name_idx").on(t.userId, t.name),
+    uniqueIndex("people_user_external_uq").on(t.userId, t.externalId),
+  ],
 );
 
 export const personEdges = pgTable(
@@ -359,3 +373,19 @@ export const briefs = pgTable(
   },
   (t) => [uniqueIndex("briefs_user_day_uq").on(t.userId, t.day)],
 );
+
+/** A connected address book (iCloud contacts over CardDAV); one per user. */
+export const contactAccounts = pgTable("contact_accounts", {
+  id: id(),
+  userId: userRef().unique(),
+  provider: text("provider").notNull().default("icloud"),
+  username: text("username").notNull(),
+  /** App-specific password, AES-GCM encrypted with the server's credentials key. */
+  secret: text("secret").notNull(),
+  lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+  syncRequestedAt: timestamp("sync_requested_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  contactCount: integer("contact_count").notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});

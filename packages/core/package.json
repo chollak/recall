@@ -15,6 +15,11 @@
     "./digest": "./src/digest.ts",
     "./thoughts": "./src/thoughts.ts",
     "./brief": "./src/brief.ts",
+    "./secret-box": "./src/secret-box.ts",
+    "./family": "./src/family.ts",
+    "./vcard": "./src/vcard.ts",
+    "./contacts": "./src/contacts.ts",
+    "./people-view": "./src/people-view.ts",
     "./rate-limit": "./src/rate-limit.ts"
   },
   "scripts": {
@@ -27,6 +32,7 @@
     "@recall/db": "workspace:*",
     "linkedom": "^0.18.15",
     "pg-boss": "^12.41.0",
+    "tsdav": "^2.5.2",
     "zod": "^4.6.7"
   }
 }

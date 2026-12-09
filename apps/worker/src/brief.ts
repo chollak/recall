@@ -1,10 +1,11 @@
 import type { AiProvider } from "@recall/ai";
-import { briefQuestion, composeBrief, dueBriefDay } from "@recall/core/brief";
+import { briefQuestion, composeBrief, dueBriefDay, upcomingBirthdays } from "@recall/core/brief";
 import {
   claimBrief,
   completeBrief,
   countThoughts,
   type Database,
+  listBirthdays,
   listBriefRecipients,
   markThoughtsShown,
   pickThoughtsToResurface,
@@ -37,12 +38,19 @@ export async function sendMorningBriefs(
         limit: BRIEF_THOUGHTS,
       });
       const pending = (await countThoughts(deps.db, user.userId)).proposed;
-      if (thoughts.length === 0 && pending === 0) {
+      const birthdays = upcomingBirthdays(await listBirthdays(deps.db, user.userId), day, 3);
+      if (thoughts.length === 0 && pending === 0 && birthdays.length === 0) {
         await completeBrief(deps.db, user.userId, briefId, { text: null, sentAt: null });
         continue;
       }
       const question = await briefQuestion(deps.ai, { userId: user.userId, thoughts });
-      const text = composeBrief({ thoughts, question, pending, timeZone: user.timezone });
+      const text = composeBrief({
+        thoughts,
+        question,
+        pending,
+        birthdays,
+        timeZone: user.timezone,
+      });
       await deps.sendMessage(user.telegramId, text);
       await markThoughtsShown(
         deps.db,

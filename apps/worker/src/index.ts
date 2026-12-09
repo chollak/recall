@@ -1,5 +1,6 @@
 import { createLiveAiProvider } from "@recall/ai";
-import { envSchema, parseEnv } from "@recall/core";
+import { credentialsSecret, envSchema, parseEnv } from "@recall/core";
+import { fetchICloudContacts } from "@recall/core/contacts";
 import {
   EXTRACT_THOUGHTS_QUEUE,
   type ExtractThoughtsJob,
@@ -11,6 +12,7 @@ import {
   processItemJob,
   startQueue,
 } from "@recall/core/queue";
+import { createSecretBox } from "@recall/core/secret-box";
 import {
   createDb,
   listItemsWithoutThoughts,
@@ -22,6 +24,7 @@ import {
 import { createLogger, newRequestId, runWithContext, withSpan } from "@recall/observability";
 import { startTracing } from "@recall/observability/tracing";
 import { sendMorningBriefs } from "./brief";
+import { syncDueContacts } from "./contacts-sync";
 import { sendWeeklyDigests } from "./digest";
 import { extractItemThoughts } from "./extract-thoughts";
 import { createFetchPage } from "./fetch-page";
@@ -33,15 +36,19 @@ import { createVoiceDownloader } from "./telegram-files";
 import { createMessageEditor, createMessageSender } from "./telegram-send";
 
 const env = parseEnv(
-  envSchema.pick({
-    NODE_ENV: true,
-    DATABASE_URL: true,
-    OPENAI_API_KEY: true,
-    TELEGRAM_BOT_TOKEN: true,
-    BETTERSTACK_SOURCE_TOKEN: true,
-    BETTERSTACK_INGESTING_HOST: true,
-    BETTERSTACK_HEARTBEAT_URL: true,
-  }),
+  envSchema
+    .pick({
+      NODE_ENV: true,
+      DATABASE_URL: true,
+      OPENAI_API_KEY: true,
+      TELEGRAM_BOT_TOKEN: true,
+      TELEGRAM_WEBHOOK_SECRET: true,
+      CREDENTIALS_KEY: true,
+      BETTERSTACK_SOURCE_TOKEN: true,
+      BETTERSTACK_INGESTING_HOST: true,
+      BETTERSTACK_HEARTBEAT_URL: true,
+    })
+    .partial({ TELEGRAM_WEBHOOK_SECRET: true }),
 );
 const logger = createLogger({
   service: "worker",
@@ -72,6 +79,10 @@ const deps = {
   editMessage: createMessageEditor(env.TELEGRAM_BOT_TOKEN),
   logger,
 };
+
+/** Without a server secret (local dev) stored passwords can't be read, so contacts don't sync. */
+const secret = credentialsSecret(env);
+const contactsBox = secret ? createSecretBox(secret) : null;
 
 const boss = await startQueue(env.DATABASE_URL);
 boss.on("error", (err) => logger.error({ err }, "queue error"));
@@ -133,6 +144,15 @@ async function runSweep() {
   if (reminded) logger.info({ count: reminded }, "reminders sent");
   const digests = await sendWeeklyDigests(deps);
   if (digests) logger.info({ count: digests }, "weekly digests sent");
+  if (contactsBox) {
+    const contacts = await syncDueContacts({
+      db: database.db,
+      logger,
+      fetchContacts: fetchICloudContacts,
+      box: contactsBox,
+    });
+    if (contacts) logger.info({ count: contacts }, "address books synced");
+  }
   const briefs = await sendMorningBriefs(deps);
   if (briefs) logger.info({ count: briefs }, "morning briefs sent");
   // New records get thoughts here too: within a minute of being ready, and old ones as backfill.
