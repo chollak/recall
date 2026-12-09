@@ -16,7 +16,20 @@ export const envSchema = z.object({
   BETTERSTACK_INGESTING_HOST: z.string().min(1).optional(),
   /** Better Stack heartbeat the worker pings after each sweep; an alert fires when it stops. */
   BETTERSTACK_HEARTBEAT_URL: z.url().optional(),
+  /**
+   * Encrypts stored credentials (an iCloud app password). Optional: without it the key is
+   * derived from TELEGRAM_WEBHOOK_SECRET. Changing it means reconnecting contacts.
+   */
+  CREDENTIALS_KEY: z.string().min(16).optional(),
 });
+
+/** The secret stored credentials are encrypted with. */
+export function credentialsSecret(env: {
+  CREDENTIALS_KEY?: string | undefined;
+  TELEGRAM_WEBHOOK_SECRET?: string | undefined;
+}): string | null {
+  return env.CREDENTIALS_KEY ?? env.TELEGRAM_WEBHOOK_SECRET ?? null;
+}
 
 export type Env = z.infer<typeof envSchema>;
 
