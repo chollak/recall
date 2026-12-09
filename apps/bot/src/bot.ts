@@ -6,7 +6,7 @@ import {
   saveTelegramItem,
   upsertTelegramUser,
 } from "@recall/db";
-import { type Logger, runWithContext, withContextFields } from "@recall/observability";
+import { type Logger, runWithContext, withContextFields, withSpan } from "@recall/observability";
 import { Bot, type Context } from "grammy";
 import type { BotFullInfo, User as TelegramUser } from "grammy/types";
 import { type Capture, classifyMessage } from "./classify";
@@ -72,27 +72,29 @@ export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): 
   const bot = new Bot(token, botInfo ? { botInfo, client } : { client });
 
   bot.use((ctx, next) =>
-    runWithContext({ requestId: `tg-${ctx.update.update_id}` }, async () => {
-      try {
-        const message = ctx.update.message;
-        logger.info(
-          {
-            update_id: ctx.update.update_id,
-            chat_type: ctx.chat?.type,
-            kind: message
-              ? Object.keys(message).filter(
-                  (k) => !["message_id", "date", "chat", "from"].includes(k),
-                )
-              : Object.keys(ctx.update).filter((k) => k !== "update_id"),
-          },
-          "update received",
-        );
-        await next();
-      } catch (error) {
-        logger.error({ err: error }, "bot update failed");
-        if (ctx.chat) await ctx.reply(TEXT.failed).catch(() => undefined);
-      }
-    }),
+    runWithContext({ requestId: `tg-${ctx.update.update_id}` }, () =>
+      withSpan("telegram_update", { "telegram.update_id": ctx.update.update_id }, async () => {
+        try {
+          const message = ctx.update.message;
+          logger.info(
+            {
+              update_id: ctx.update.update_id,
+              chat_type: ctx.chat?.type,
+              kind: message
+                ? Object.keys(message).filter(
+                    (k) => !["message_id", "date", "chat", "from"].includes(k),
+                  )
+                : Object.keys(ctx.update).filter((k) => k !== "update_id"),
+            },
+            "update received",
+          );
+          await next();
+        } catch (error) {
+          logger.error({ err: error }, "bot update failed");
+          if (ctx.chat) await ctx.reply(TEXT.failed).catch(() => undefined);
+        }
+      }),
+    ),
   );
 
   const dm = bot.chatType("private");

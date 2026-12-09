@@ -5,12 +5,20 @@ import { answerQuestion } from "@recall/core/chat";
 import { enqueueProcessItem, startQueue } from "@recall/core/queue";
 import { createDb, recordAiCall } from "@recall/db";
 import { createLogger } from "@recall/observability";
+import { startTracing } from "@recall/observability/tracing";
 import { webhookCallback } from "grammy";
 import { createBot } from "./bot";
 import { botEnvSchema } from "./env";
 
 const env = parseEnv(botEnvSchema);
 const logger = createLogger({
+  service: "bot",
+  betterStack:
+    env.BETTERSTACK_SOURCE_TOKEN && env.BETTERSTACK_INGESTING_HOST
+      ? { sourceToken: env.BETTERSTACK_SOURCE_TOKEN, ingestingHost: env.BETTERSTACK_INGESTING_HOST }
+      : undefined,
+});
+const tracing = startTracing({
   service: "bot",
   betterStack:
     env.BETTERSTACK_SOURCE_TOKEN && env.BETTERSTACK_INGESTING_HOST
@@ -39,6 +47,7 @@ async function shutdown(signal: string) {
   await bot.stop();
   await queue.stop({ graceful: true });
   await database.close();
+  await tracing?.shutdown();
   process.exit(0);
 }
 process.once("SIGINT", () => void shutdown("SIGINT"));
