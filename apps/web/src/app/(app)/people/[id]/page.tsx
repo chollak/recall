@@ -1,9 +1,17 @@
-import { findIntroPath, getPerson, listConnections, listItemsForPerson } from "@recall/db";
+import {
+  findIntroPath,
+  getPerson,
+  listConnections,
+  listItemsForPerson,
+  listPeople,
+} from "@recall/db";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
 import { editPerson, removePerson } from "../actions";
+import { introRequestLink } from "../filter";
+import { PersonManage } from "../person-forms";
 
 export const metadata = { title: "Человек · Recall" };
 
@@ -18,11 +26,13 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   const { db } = getDb();
   const person = await getPerson(db, user.id, id.data);
   if (!person) notFound();
-  const [connections, mentions, path] = await Promise.all([
+  const [connections, mentions, path, everyone] = await Promise.all([
     listConnections(db, user.id, person.id),
     listItemsForPerson(db, user.id, person.id, 50),
     person.knownDirectly ? null : findIntroPath(db, user.id, person.id),
+    listPeople(db, user.id),
   ]);
+  const via = path?.[0];
 
   return (
     <article className="flex flex-col gap-4 [overflow-wrap:anywhere]">
@@ -42,18 +52,51 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
       </header>
 
       {!person.knownDirectly && (
-        <p className="text-sm">
-          <span className="text-neutral-500">Как выйти: </span>
-          {path
-            ? path.map((step, i) => (i === 0 ? `вы знаете ${step.name}` : ` → ${step.name}`))
-            : "пока нет цепочки знакомых (до 3 рукопожатий)"}
-        </p>
+        <section className="rounded-xl border border-neutral-200 bg-white p-4">
+          <h2 className="mb-3 text-sm font-medium text-neutral-500">Как выйти на {person.name}</h2>
+          {path && via ? (
+            <>
+              <ol className="flex flex-col">
+                <li className="text-sm text-neutral-500">Вы</li>
+                {path.map((step, i) => (
+                  <li key={step.personId} className="flex flex-col">
+                    <span className="ml-2 border-l-2 border-neutral-200 py-1 pl-3 text-xs text-neutral-500">
+                      {i === 0 ? "знакомы лично" : (step.relation ?? "знакомы")}
+                    </span>
+                    <a
+                      href={`/people/${step.personId}`}
+                      className={`self-start rounded-full border px-3 py-1 text-sm hover:bg-neutral-100 ${
+                        step.personId === person.id
+                          ? "border-blue-300 bg-blue-50 font-medium"
+                          : "border-neutral-300"
+                      }`}
+                    >
+                      {step.name}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+              <a
+                href={introRequestLink(via.name, person.name)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-4 block rounded-lg border border-blue-300 bg-blue-50 px-4 py-2 text-center text-sm font-medium text-blue-900 hover:bg-blue-100"
+              >
+                Попросить {via.name} познакомить
+              </a>
+            </>
+          ) : (
+            <p className="text-sm text-neutral-500">
+              Пока нет цепочки знакомых (до 3 рукопожатий). Укажите ниже, с кем знаком этот человек.
+            </p>
+          )}
+        </section>
       )}
 
       <section>
         <h2 className="mb-1 text-sm font-medium text-neutral-500">Знакомые</h2>
         {connections.length === 0 ? (
-          <p className="text-sm text-neutral-500">Пока никого. Связать можно на странице «Люди».</p>
+          <p className="text-sm text-neutral-500">Пока никого. Связать можно в «Изменить».</p>
         ) : (
           <ul className="flex flex-col gap-1 text-sm">
             {connections.map((c) => (
@@ -117,6 +160,9 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
             Сохранить
           </button>
         </form>
+        <div className="mt-4">
+          <PersonManage person={person} everyone={everyone} />
+        </div>
       </details>
 
       <details className="text-sm">
