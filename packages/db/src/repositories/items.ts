@@ -101,6 +101,29 @@ export async function amendItem(
   return item;
 }
 
+/** Deletes one of the user's items with its tags, chunks, links and reminders (cascade). */
+export async function deleteItem(db: Database, userId: string, itemId: string): Promise<boolean> {
+  const rows = await db
+    .delete(items)
+    .where(and(eq(items.userId, userId), eq(items.id, itemId)))
+    .returning({ id: items.id });
+  return rows.length > 0;
+}
+
+/** «Повторить» on a failed item: back to "new", and the worker's sweep picks it up. */
+export async function retryFailedItem(
+  db: Database,
+  userId: string,
+  itemId: string,
+): Promise<boolean> {
+  const rows = await db
+    .update(items)
+    .set({ status: "new", error: null, updatedAt: new Date() })
+    .where(and(eq(items.userId, userId), eq(items.id, itemId), eq(items.status, "failed")))
+    .returning({ id: items.id });
+  return rows.length > 0;
+}
+
 /** Scoped by user: another user's item id returns undefined, never their data. */
 export async function getItem(db: Database, userId: string, id: string): Promise<Item | undefined> {
   const [item] = await db

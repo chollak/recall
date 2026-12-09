@@ -6,9 +6,11 @@ import {
   amendItem,
   countItemsByPara,
   createItem,
+  deleteItem,
   findItemByTelegramMessage,
   getItem,
   listItems,
+  retryFailedItem,
   saveTelegramItem,
   setBotReplyId,
   setItemStatus,
@@ -169,5 +171,24 @@ describe("amending items", () => {
     expect(await amendItem(handle.db, stranger.id, item.id, "x")).toBeUndefined();
     const amended = await amendItem(handle.db, user.id, item.id, "Состав команды\n\nCredits");
     expect(amended).toMatchObject({ status: "new", rawText: "Состав команды\n\nCredits" });
+  });
+});
+
+describe("deleting and retrying items", () => {
+  it("only touches the owner's items, and retries only failed ones", async () => {
+    const user = await upsertTelegramUser(handle.db, { telegramId: 12 });
+    const stranger = await upsertTelegramUser(handle.db, { telegramId: 13 });
+    const item = await createItem(handle.db, user.id, { type: "note", rawText: "тест" });
+    expect(await retryFailedItem(handle.db, user.id, item.id)).toBe(false);
+    await setItemStatus(handle.db, item.id, "failed", "boom");
+    expect(await retryFailedItem(handle.db, stranger.id, item.id)).toBe(false);
+    expect(await retryFailedItem(handle.db, user.id, item.id)).toBe(true);
+    expect(await getItem(handle.db, user.id, item.id)).toMatchObject({
+      status: "new",
+      error: null,
+    });
+    expect(await deleteItem(handle.db, stranger.id, item.id)).toBe(false);
+    expect(await deleteItem(handle.db, user.id, item.id)).toBe(true);
+    expect(await getItem(handle.db, user.id, item.id)).toBeUndefined();
   });
 });
