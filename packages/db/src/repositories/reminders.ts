@@ -77,3 +77,45 @@ export async function listUpcomingReminders(
     .orderBy(asc(reminders.remindAt))
     .limit(limit);
 }
+
+/** Closes a reminder as done or cancelled; false if it isn't the user's or is already closed. */
+export async function closeReminder(
+  db: Database,
+  userId: string,
+  reminderId: string,
+  status: "done" | "cancelled",
+): Promise<boolean> {
+  const rows = await db
+    .update(reminders)
+    .set({ status })
+    .where(
+      and(
+        eq(reminders.id, reminderId),
+        eq(reminders.userId, userId),
+        inArray(reminders.status, ["pending", "sent"]),
+      ),
+    )
+    .returning({ id: reminders.id });
+  return rows.length > 0;
+}
+
+/** Moves an open reminder to a new time and makes it pending again. */
+export async function snoozeReminder(
+  db: Database,
+  userId: string,
+  reminderId: string,
+  until: Date,
+): Promise<boolean> {
+  const rows = await db
+    .update(reminders)
+    .set({ status: "pending", remindAt: until })
+    .where(
+      and(
+        eq(reminders.id, reminderId),
+        eq(reminders.userId, userId),
+        inArray(reminders.status, ["pending", "sent"]),
+      ),
+    )
+    .returning({ id: reminders.id });
+  return rows.length > 0;
+}

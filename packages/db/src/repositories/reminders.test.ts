@@ -3,7 +3,13 @@ import { createTestDb, type TestDb } from "../testing/test-db";
 import { createItem } from "./items";
 import { scheduleReminder } from "./mentions";
 import { completeItem } from "./processing";
-import { claimDueReminders, listUpcomingReminders, releaseReminder } from "./reminders";
+import {
+  claimDueReminders,
+  closeReminder,
+  listUpcomingReminders,
+  releaseReminder,
+  snoozeReminder,
+} from "./reminders";
 import { upsertTelegramUser } from "./users";
 
 let handle: TestDb;
@@ -47,6 +53,29 @@ describe("reminders", () => {
 
     expect((await listUpcomingReminders(handle.db, user.id)).map((r) => r.itemId)).toEqual([
       later.id,
+    ]);
+  });
+
+  it("closes and snoozes only the owner's open reminders", async () => {
+    const user = await upsertTelegramUser(handle.db, { telegramId: 778 });
+    const other = await upsertTelegramUser(handle.db, { telegramId: 779 });
+    const a = await createItem(handle.db, user.id, { type: "note", rawText: "a" });
+    const b = await createItem(handle.db, user.id, { type: "note", rawText: "b" });
+    await scheduleReminder(handle.db, user.id, a.id, new Date("2099-01-01T09:00:00Z"));
+    await scheduleReminder(handle.db, user.id, b.id, new Date("2099-01-02T09:00:00Z"));
+    const [ra, rb] = await listUpcomingReminders(handle.db, user.id);
+    if (!ra || !rb) throw new Error("reminders missing");
+
+    expect(await closeReminder(handle.db, other.id, ra.id, "done")).toBe(false);
+    expect(await closeReminder(handle.db, user.id, ra.id, "done")).toBe(true);
+    expect(await closeReminder(handle.db, user.id, ra.id, "cancelled")).toBe(false);
+    expect(await snoozeReminder(handle.db, user.id, ra.id, new Date())).toBe(false);
+
+    const later = new Date("2099-02-01T09:00:00Z");
+    expect(await snoozeReminder(handle.db, user.id, rb.id, later)).toBe(true);
+    const upcoming = await listUpcomingReminders(handle.db, user.id);
+    expect(upcoming.map((r) => [r.id, r.remindAt.toISOString()])).toEqual([
+      [rb.id, later.toISOString()],
     ]);
   });
 });

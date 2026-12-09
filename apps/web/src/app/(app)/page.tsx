@@ -10,6 +10,9 @@ import { KIND_LABEL, PARA_LABEL } from "@/server/item-view";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
 import { ItemCard } from "./item-card";
+import { updateReminder } from "./reminder-actions";
+
+const reminderButton = "rounded border border-amber-300 bg-white/60 px-1.5 py-0.5 hover:bg-white";
 
 const filterSchema = z.object({
   folder: z.enum(schema.paraEnum.enumValues).optional().catch(undefined),
@@ -113,16 +116,33 @@ export default async function FeedPage({
           <h2 className="text-sm font-medium text-amber-900">Ближайшие напоминания</h2>
           <ul className="mt-2 flex flex-col gap-1 text-sm text-amber-900">
             {upcoming.map((r) => (
-              <li key={r.id}>
-                {r.remindAt.toLocaleString("ru-RU", {
-                  timeZone: user.timezone,
-                  day: "numeric",
-                  month: "short",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-                {" · "}
-                {r.title ?? "запись"}
+              <li key={r.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span>
+                  {r.remindAt.toLocaleString("ru-RU", {
+                    timeZone: user.timezone,
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                  {" · "}
+                  <a href={`/items/${r.itemId}`} className="hover:underline">
+                    {r.title ?? "запись"}
+                  </a>
+                </span>
+                <form action={updateReminder} className="flex gap-1 text-xs">
+                  <input type="hidden" name="reminderId" value={r.id} />
+                  <input type="hidden" name="remindAt" value={r.remindAt.getTime()} />
+                  <button type="submit" name="action" value="done" className={reminderButton}>
+                    Готово
+                  </button>
+                  <button type="submit" name="action" value="tomorrow" className={reminderButton}>
+                    +1 день
+                  </button>
+                  <button type="submit" name="action" value="cancel" className={reminderButton}>
+                    Отменить
+                  </button>
+                </form>
               </li>
             ))}
           </ul>
