@@ -25,6 +25,7 @@ function reply(fields: Partial<RawAnalysis> = {}): RawAnalysis {
     clean_text: null,
     remind_at: null,
     people: [],
+    relations: [],
     ...fields,
   };
 }
@@ -77,7 +78,11 @@ describe("processItem", () => {
         para: "inbox",
         clean_text: "Написать Азизу про знакомство с Дилшод.",
         remind_at: "2099-01-02T09:00",
-        people: [{ name: "Азиз", context: "знакомый" }],
+        people: [
+          { name: "Азиз", context: "знакомый", known: true },
+          { name: "Дилшод", context: "знакомый Азиза", known: false },
+        ],
+        relations: [{ a: "Азиз", b: "Дилшод", relation: "друзья" }],
       }),
     );
     const item = await createItem(handle.db, userId, {
@@ -105,7 +110,9 @@ describe("processItem", () => {
       .select()
       .from(schema.itemPeople)
       .where(eq(schema.itemPeople.itemId, item.id));
-    expect(links).toHaveLength(1);
+    expect(links).toHaveLength(2);
+    const edges = await handle.db.select().from(schema.personEdges);
+    expect(edges.map((e) => e.relation)).toEqual(["друзья"]);
   });
 
   it("still tags a link whose page can't be fetched, from the message text", async () => {

@@ -11,6 +11,7 @@ const base: RawAnalysis = {
   clean_text: null,
   remind_at: null,
   people: [],
+  relations: [],
 };
 
 const now = new Date("2026-12-08T21:30:00Z"); // 02:30 on Wednesday in Tashkent
@@ -44,7 +45,14 @@ describe("analyzeItem", () => {
       kind: "reminder",
       clean_text: "Написать Азизу про знакомство.",
       remind_at: "2026-12-11T09:00",
-      people: [{ name: " Азиз ", context: "знакомый из Uzum" }],
+      people: [
+        { name: " Азиз ", context: "знакомый из Uzum", known: true },
+        { name: "Бобур", context: "CTO", known: false },
+      ],
+      relations: [
+        { a: "Азиз", b: " Бобур", relation: "коллеги " },
+        { a: "Азиз", b: "азиз", relation: "сам с собой" },
+      ],
     });
     const result = await analyzeItem(ai, {
       userId: "u1",
@@ -54,7 +62,11 @@ describe("analyzeItem", () => {
     });
     expect(result.remindAt?.toISOString()).toBe("2026-12-11T04:00:00.000Z");
     expect(result.cleanText).toBe("Написать Азизу про знакомство.");
-    expect(result.people).toEqual([{ name: "Азиз", context: "знакомый из Uzum" }]);
+    expect(result.people).toEqual([
+      { name: "Азиз", context: "знакомый из Uzum", known: true },
+      { name: "Бобур", context: "CTO", known: false },
+    ]);
+    expect(result.relations).toEqual([{ a: "Азиз", b: "Бобур", relation: "коллеги" }]);
 
     ai.respondWith("analyze_item", { ...base, remind_at: "2026-12-01T09:00" });
     const past = await analyzeItem(ai, { userId: "u1", text: "x", existingTags: [], now });
