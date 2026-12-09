@@ -1,8 +1,8 @@
 import { FakeAiProvider } from "@recall/ai";
-import { completeItem, createItem, replaceChunks, upsertTelegramUser } from "@recall/db";
+import { completeItem, createItem, replaceChunks, schema, upsertTelegramUser } from "@recall/db";
 import { createTestDb, type TestDb } from "@recall/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { answerQuestion, NOTHING_FOUND } from "./chat";
+import { answerQuestion, describePeople, NOTHING_FOUND } from "./chat";
 
 let handle: TestDb;
 
@@ -58,5 +58,38 @@ describe("answerQuestion", () => {
     const result = await answerQuestion({ db: handle.db, ai }, user.id, "что угодно");
     expect(result).toEqual({ answer: NOTHING_FOUND, citations: [] });
     expect(ai.calls.some((c) => c.purpose === "chat_answer")).toBe(false);
+  });
+});
+
+describe("people in chat", () => {
+  it("gives the model the network with intro chains, even when no record matches", async () => {
+    const ai = new FakeAiProvider();
+    const user = await upsertTelegramUser(handle.db, { telegramId: 3 });
+    const [nursultan, bobur] = await handle.db
+      .insert(schema.people)
+      .values([
+        { userId: user.id, name: "Нурсултан", notes: "Backend на PHP в команде" },
+        { userId: user.id, name: "Бобур", notes: "CTO в Payme", knownDirectly: false },
+      ])
+      .returning();
+    if (!nursultan || !bobur) throw new Error("seed failed");
+    await handle.db
+      .insert(schema.personEdges)
+      .values({ fromPersonId: nursultan.id, toPersonId: bobur.id, relation: "однокурсники" });
+
+    const people = await describePeople(handle.db, user.id);
+    expect(people).toContain("- Нурсултан: Backend на PHP в команде [знаком лично]");
+    expect(people).toContain(
+      "Бобур: CTO в Payme [через знакомых: Нурсултан → Бобур (однокурсники)]",
+    );
+
+    ai.respondWith("chat_answer", {
+      answer: "Познакомить с CTO может Нурсултан, он однокурсник Бобура.",
+      used_sources: [],
+    });
+    const result = await answerQuestion({ db: handle.db, ai }, user.id, "кто познакомит с CTO?");
+    expect(result.answer).toContain("Нурсултан");
+    expect(result.citations).toEqual([]);
+    expect(ai.calls.find((c) => c.purpose === "chat_answer")?.input).toContain("<people>");
   });
 });
