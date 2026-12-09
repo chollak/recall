@@ -1,3 +1,4 @@
+import { context as otelContext, trace } from "@opentelemetry/api";
 import pino, { type DestinationStream, type Logger, type LoggerOptions } from "pino";
 import { getLogContext } from "./context";
 
@@ -30,9 +31,12 @@ export function createLogger(config: LoggerConfig): Logger {
     redact: { paths: REDACT, censor: "[redacted]" },
     formatters: { level: (label) => ({ level: label }) },
     mixin() {
+      const span = trace.getSpan(otelContext.active())?.spanContext();
+      const traceId = span && trace.isSpanContextValid(span) ? { trace_id: span.traceId } : {};
       const context = getLogContext();
-      if (!context) return {};
+      if (!context) return traceId;
       return {
+        ...traceId,
         request_id: context.requestId,
         ...(context.userId ? { user_id: context.userId } : {}),
         ...(context.itemId ? { item_id: context.itemId } : {}),

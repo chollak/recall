@@ -8,7 +8,8 @@ import {
   startQueue,
 } from "@recall/core/queue";
 import { createDb, listStaleNewItemIds, listUnindexedItems, recordAiCall } from "@recall/db";
-import { createLogger, newRequestId, runWithContext } from "@recall/observability";
+import { createLogger, newRequestId, runWithContext, withSpan } from "@recall/observability";
+import { startTracing } from "@recall/observability/tracing";
 import { sendWeeklyDigests } from "./digest";
 import { createFetchPage } from "./fetch-page";
 import { indexItem } from "./index-item";
@@ -28,6 +29,13 @@ const env = parseEnv(
   }),
 );
 const logger = createLogger({
+  service: "worker",
+  betterStack:
+    env.BETTERSTACK_SOURCE_TOKEN && env.BETTERSTACK_INGESTING_HOST
+      ? { sourceToken: env.BETTERSTACK_SOURCE_TOKEN, ingestingHost: env.BETTERSTACK_INGESTING_HOST }
+      : undefined,
+});
+const tracing = startTracing({
   service: "worker",
   betterStack:
     env.BETTERSTACK_SOURCE_TOKEN && env.BETTERSTACK_INGESTING_HOST
@@ -55,7 +63,9 @@ boss.on("error", (err) => logger.error({ err }, "queue error"));
 await boss.work<ProcessItemJob>(PROCESS_ITEM_QUEUE, { batchSize: 1 }, async ([job]) => {
   if (!job) return;
   const { itemId } = processItemJob.parse(job.data);
-  await runWithContext({ requestId: `job-${job.id}` }, () => processItem(deps, itemId));
+  await runWithContext({ requestId: `job-${job.id}` }, () =>
+    withSpan("process_item", { item_id: itemId }, () => processItem(deps, itemId)),
+  );
 });
 
 /** Re-queues items whose job never made it (e.g. the queue was down when the bot saved them). */
@@ -63,31 +73,35 @@ const SWEEP_MS = 60_000;
 const sweep = setInterval(() => {
   void runWithContext({ requestId: newRequestId() }, async () => {
     try {
-      const ids = await listStaleNewItemIds(database.db, {
-        olderThan: new Date(Date.now() - SWEEP_MS),
-        types: ALL_TYPES,
-      });
-      for (const id of ids) await enqueueProcessItem(boss, id);
-      if (ids.length) logger.info({ count: ids.length }, "re-queued stale items");
-      const reminded = await deliverDueReminders({ ...deps, sendMessage: deps.sendMessage });
-      if (reminded) logger.info({ count: reminded }, "reminders sent");
-      const digests = await sendWeeklyDigests(deps);
-      if (digests) logger.info({ count: digests }, "weekly digests sent");
-      // Backfill: items processed before indexing existed, or seeded demo data.
-      for (const item of await listUnindexedItems(database.db, 20)) {
-        await indexItem(deps, {
-          id: item.id,
-          userId: item.userId,
-          title: item.title ?? "",
-          summary: item.summary ?? "",
-          text: item.cleanText ?? item.rawText ?? item.summary ?? "",
-        });
-      }
+      await withSpan("sweep", {}, () => runSweep());
     } catch (err) {
       logger.error({ err }, "sweep failed");
     }
   });
 }, SWEEP_MS);
+
+async function runSweep() {
+  const ids = await listStaleNewItemIds(database.db, {
+    olderThan: new Date(Date.now() - SWEEP_MS),
+    types: ALL_TYPES,
+  });
+  for (const id of ids) await enqueueProcessItem(boss, id);
+  if (ids.length) logger.info({ count: ids.length }, "re-queued stale items");
+  const reminded = await deliverDueReminders({ ...deps, sendMessage: deps.sendMessage });
+  if (reminded) logger.info({ count: reminded }, "reminders sent");
+  const digests = await sendWeeklyDigests(deps);
+  if (digests) logger.info({ count: digests }, "weekly digests sent");
+  // Backfill: items processed before indexing existed, or seeded demo data.
+  for (const item of await listUnindexedItems(database.db, 20)) {
+    await indexItem(deps, {
+      id: item.id,
+      userId: item.userId,
+      title: item.title ?? "",
+      summary: item.summary ?? "",
+      text: item.cleanText ?? item.rawText ?? item.summary ?? "",
+    });
+  }
+}
 
 logger.info("worker started");
 
@@ -96,6 +110,7 @@ async function shutdown(signal: string) {
   clearInterval(sweep);
   await boss.stop({ graceful: true });
   await database.close();
+  await tracing?.shutdown();
   process.exit(0);
 }
 process.once("SIGINT", () => void shutdown("SIGINT"));
