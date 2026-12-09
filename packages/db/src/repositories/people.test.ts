@@ -8,6 +8,7 @@ import {
   findIntroPath,
   listItemsForPerson,
   listPeople,
+  listPeopleForItem,
   mergePeople,
   setPersonKnown,
 } from "./people";
@@ -89,6 +90,10 @@ describe("manual people edits", () => {
     expect((await listItemsForPerson(handle.db, user.id, aziz.id)).map((i) => i.id)).toEqual([
       item.id,
     ]);
+    expect((await listPeopleForItem(handle.db, user.id, item.id)).map((p) => p.name)).toEqual([
+      "Азиз Каримов",
+    ]);
+    expect(await listPeopleForItem(handle.db, stranger.id, item.id)).toEqual([]);
     const path = await findIntroPath(handle.db, user.id, bobur.id);
     expect(path?.map((s) => [s.name, s.relation])).toEqual([
       ["Азиз Каримов", null],

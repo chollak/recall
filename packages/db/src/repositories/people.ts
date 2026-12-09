@@ -76,6 +76,20 @@ export async function findIntroPath(
   }));
 }
 
+/** People mentioned in one item, by name. */
+export async function listPeopleForItem(
+  db: Database,
+  userId: string,
+  itemId: string,
+): Promise<Pick<Person, "id" | "name" | "notes">[]> {
+  return db
+    .select({ id: people.id, name: people.name, notes: people.notes })
+    .from(itemPeople)
+    .innerJoin(people, eq(people.id, itemPeople.personId))
+    .where(and(eq(people.userId, userId), eq(itemPeople.itemId, itemId)))
+    .orderBy(asc(people.name));
+}
+
 /** Items that mention a person, newest first. */
 export async function listItemsForPerson(
   db: Database,
