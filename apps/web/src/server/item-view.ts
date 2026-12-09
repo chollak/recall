@@ -7,6 +7,23 @@ export const TYPE_LABEL: Record<Item["type"], string> = {
   telegram_post: "Пост",
 };
 
+/** PARA folders in the order the feed tabs show them. */
+export const PARA_LABEL: Record<Item["para"], string> = {
+  inbox: "Входящие",
+  project: "Проекты",
+  area: "Сферы",
+  resource: "Ресурсы",
+  archive: "Архив",
+};
+
+export const KIND_LABEL: Record<NonNullable<Item["kind"]>, string> = {
+  idea: "Идея",
+  task: "Задача",
+  note: "Заметка",
+  reminder: "Напоминание",
+  contact: "Контакт",
+};
+
 /** Human status; `ready` needs no badge. */
 export function statusLabel(item: Pick<Item, "status" | "type">): string | null {
   switch (item.status) {
