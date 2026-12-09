@@ -4,7 +4,7 @@ import { wipeData } from "./data-actions";
 import { addDemo, removeDemo } from "./demo-actions";
 import { WIPE_WORD } from "./wipe-word";
 
-export const metadata = { title: "Импорт · Recall" };
+export const metadata = { title: "Настройки · Recall" };
 
 const ERRORS: Record<string, string> = {
   empty: "Выберите файл.",
@@ -30,7 +30,8 @@ export default async function ImportPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-xl font-semibold">Импорт</h1>
+      <h1 className="text-xl font-semibold">Настройки</h1>
+      <h2 className="-mb-4 font-medium">Импорт</h2>
       <div className="flex flex-col gap-2 text-sm text-neutral-600">
         <p>
           <b>Закладки браузера.</b> Chrome: Закладки → Диспетчер закладок → ⋮ → Экспорт. Safari:

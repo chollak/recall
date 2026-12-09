@@ -24,6 +24,15 @@ export const KIND_LABEL: Record<NonNullable<Item["kind"]>, string> = {
   contact: "Контакт",
 };
 
+/** Tailwind colour of the dot that marks each kind on cards, so kinds read at a glance. */
+export const KIND_DOT: Record<NonNullable<Item["kind"]>, string> = {
+  idea: "bg-amber-400",
+  task: "bg-blue-500",
+  note: "bg-neutral-400",
+  reminder: "bg-rose-500",
+  contact: "bg-emerald-500",
+};
+
 /** Human status; `ready` needs no badge. */
 export function statusLabel(item: Pick<Item, "status" | "type">): string | null {
   switch (item.status) {
