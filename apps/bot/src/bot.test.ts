@@ -1,4 +1,12 @@
-import { createLoginRequest, getItem, listItems, upsertTelegramUser } from "@recall/db";
+import {
+  createItem,
+  createLoginRequest,
+  getItem,
+  listItems,
+  listUpcomingReminders,
+  scheduleReminder,
+  upsertTelegramUser,
+} from "@recall/db";
 import { createTestDb, type TestDb } from "@recall/db/testing";
 import { createLogger } from "@recall/observability";
 import type { Bot } from "grammy";
@@ -207,5 +215,42 @@ describe("bot", () => {
     expect(replies()).toEqual(["Заметка сохранена."]);
     const [item] = await listItems(handle.db, (await me()).id, { limit: 1 });
     expect(item && (await getItem(handle.db, item.userId, item.id))?.rawText).toBe("ещё мысль");
+  });
+
+  it("handles reminder buttons once and removes them", async () => {
+    const user = await me();
+    const item = await createItem(handle.db, user.id, { type: "note", rawText: "позвонить" });
+    await scheduleReminder(handle.db, user.id, item.id, new Date("2099-01-01T09:00:00Z"));
+    const [reminder] = await listUpcomingReminders(handle.db, user.id);
+    if (!reminder) throw new Error("no reminder");
+    const press = (data: string): Update => {
+      updateId += 1;
+      return {
+        update_id: updateId,
+        callback_query: {
+          id: `cb${updateId}`,
+          from,
+          chat_instance: "ci",
+          data,
+          message: { message_id: 77, date: 0, chat, text: "⏰ Напоминание: позвонить" },
+        },
+      } as Update;
+    };
+    await bot.handleUpdate(press(`rem:day:${reminder.id}`));
+    const [moved] = await listUpcomingReminders(handle.db, user.id);
+    expect(moved && moved.remindAt.getTime() - Date.now()).toBeGreaterThan(86_000_000);
+    expect(sent.map((c) => c.method)).toEqual(["answerCallbackQuery", "editMessageText"]);
+    expect(sent[1]?.payload).toMatchObject({
+      message_id: 77,
+      text: `⏰ Напоминание: позвонить\n\n${TEXT.reminderDay}`,
+    });
+
+    sent = [];
+    await bot.handleUpdate(press(`rem:done:${reminder.id}`));
+    expect(await listUpcomingReminders(handle.db, user.id)).toEqual([]);
+    await bot.handleUpdate(press(`rem:done:${reminder.id}`));
+    expect(
+      sent.filter((c) => c.method === "answerCallbackQuery").map((c) => c.payload.text),
+    ).toEqual([TEXT.reminderDone, TEXT.reminderGone]);
   });
 });

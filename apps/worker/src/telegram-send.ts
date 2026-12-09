@@ -1,4 +1,6 @@
-export type SendMessage = (chatId: number, text: string) => Promise<void>;
+/** Rows of inline buttons; `data` comes back to the bot as callback data (max 64 bytes). */
+export type InlineButtons = { text: string; data: string }[][];
+export type SendMessage = (chatId: number, text: string, buttons?: InlineButtons) => Promise<void>;
 export type EditMessage = (chatId: number, messageId: number, text: string) => Promise<void>;
 
 async function callTelegram(
@@ -24,8 +26,23 @@ async function callTelegram(
 
 /** Plain-text sendMessage; errors carry Telegram's description, never the token-bearing URL. */
 export function createMessageSender(token: string, fetchImpl: typeof fetch = fetch): SendMessage {
-  return (chatId, text) =>
-    callTelegram(token, "sendMessage", { chat_id: chatId, text: text.slice(0, 4096) }, fetchImpl);
+  return (chatId, text, buttons) =>
+    callTelegram(
+      token,
+      "sendMessage",
+      {
+        chat_id: chatId,
+        text: text.slice(0, 4096),
+        ...(buttons && {
+          reply_markup: {
+            inline_keyboard: buttons.map((row) =>
+              row.map((b) => ({ text: b.text, callback_data: b.data })),
+            ),
+          },
+        }),
+      },
+      fetchImpl,
+    );
 }
 
 /** Plain-text editMessageText for the bot's own earlier reply. */

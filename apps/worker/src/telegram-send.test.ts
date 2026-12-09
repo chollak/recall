@@ -28,4 +28,15 @@ describe("telegram send", () => {
       createMessageSender("SECRET", fetchImpl as unknown as typeof fetch)(1, "hi"),
     ).rejects.toThrow(/^telegram sendMessage failed: Forbidden: bot was blocked$/);
   });
+
+  it("sends inline buttons as callback data", async () => {
+    const fetchImpl = vi.fn(async () => json(200, { ok: true }));
+    await createMessageSender("T", fetchImpl as unknown as typeof fetch)(1, "hi", [
+      [{ text: "OK", data: "rem:done:x" }],
+    ]);
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).reply_markup).toEqual({
+      inline_keyboard: [[{ text: "OK", callback_data: "rem:done:x" }]],
+    });
+  });
 });
