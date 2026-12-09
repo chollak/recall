@@ -62,7 +62,7 @@ jobs:
       - name: Copy deploy files
         run: |
           ssh vps 'mkdir -p ~/recall/deploy ~/recall/docker/postgres'
-          scp -q deploy/docker-compose.prod.yml deploy/deploy.sh vps:recall/deploy/
+          scp -q deploy/docker-compose.prod.yml deploy/deploy.sh deploy/backup.sh vps:recall/deploy/
           scp -q docker/postgres/init.sql vps:recall/docker/postgres/
       - name: Deploy
         env:
