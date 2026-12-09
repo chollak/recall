@@ -1,41 +1,48 @@
-# Deploying Recall to a VPS
+# Deploying Recall to the VPS
 
 Each merge to `main` builds one Docker image, `ghcr.io/chollak/recall:<sha>`. The deploy job then
-restarts the stack on the VPS over SSH. The stack runs Postgres, migrations, web, bot, worker and,
-optionally, Caddy for HTTPS.
+joins the tailnet as an ephemeral `tag:ci` node, using Tailscale workload identity, so no key is
+stored. It reaches the server over Tailscale SSH as `kapelka`, the same way finance-tracker deploys.
 
-## One-time server setup
+On the server, `deploy/deploy.sh <image>` pulls the image and starts the stack: Postgres,
+migrations, web, bot and worker. It waits for `/api/health`. If the new image is not healthy, it
+returns to the last good image.
 
-1. Install Docker with the compose plugin.
-2. Create a deploy user (or use an existing one) that can run `docker`.
-3. Add the deploy public key to that user's `~/.ssh/authorized_keys`.
-4. Create `~/recall/deploy/.env.production` from `.env.production.example` and fill it in. Set its
-   mode with `chmod 600`. Generate the Postgres password with `openssl rand -hex 24`.
-5. Point an A record for `RECALL_DOMAIN` at the server.
-6. Choose how HTTPS is served:
-   - Ports 80 and 443 are free: run `echo "--profile proxy" > ~/recall/deploy/.compose-profiles`.
-     Caddy then gets certificates by itself.
-   - Another proxy already serves 80 and 443: point it at the two local ports instead.
-     - `/telegram/*` goes to `127.0.0.1:3101`.
-     - Everything else goes to `127.0.0.1:3100`.
+## Addresses
 
-## GitHub settings
+The server is closed to the internet, and Tailscale Funnel publishes the two apps:
 
-Add these repository secrets, under the `production` environment:
+| Port  | Service | Why this port                                          |
+| ----- | ------- | ------------------------------------------------------ |
+| 443   | —       | finance-tracker                                        |
+| 8443  | bot     | the Telegram webhook accepts only 443, 80, 88 and 8443 |
+| 10000 | web     | one of the three ports Funnel allows                   |
 
-| Secret            | Value                                  |
-| ----------------- | -------------------------------------- |
-| `VPS_HOST`        | server IP or hostname                  |
-| `VPS_USER`        | deploy user                            |
-| `VPS_SSH_KEY`     | the deploy private key                 |
-| `VPS_KNOWN_HOSTS` | the output of `ssh-keyscan <VPS_HOST>` |
+Inside the server, everything listens on 127.0.0.1 only (3100 web, 3101 bot), so ufw stays as it is.
 
-Then set the repository variable `DEPLOY_ENABLED=true`. Until it is set, merges only build the image.
+## One-time setup
 
-## Telegram webhook
+Run as root:
 
-The bot registers the webhook itself when it starts, when `BOT_WEBHOOK_URL` is set. Use a separate
-bot token for local development, because a token cannot do polling and a webhook at the same time.
+```sh
+curl -fsSL https://get.docker.com | sh && usermod -aG docker kapelka && systemctl enable --now docker
+tailscale funnel --bg --https=8443 http://127.0.0.1:3101 && tailscale funnel --bg --https=10000 http://127.0.0.1:3100
+```
+
+Then, as `kapelka`, create `~/recall/deploy/.env.production` from `.env.production.example` and
+set its mode with `chmod 600`. Set these values:
+
+- `BOT_WEBHOOK_URL=https://<server>.<tailnet>.ts.net:8443/telegram/webhook`
+- `POSTGRES_PASSWORD`: generate it with `openssl rand -hex 24`.
+- `TELEGRAM_BOT_TOKEN`: give the server its own bot token. A token works either by polling or by
+  webhook, not both, so keep a separate dev bot for local runs.
+
+In GitHub:
+
+1. In Tailscale, add a trust credential for the repository `chollak/recall` (branch `main`, tag `tag:ci`).
+2. Save its values as the repository secrets `TS_OAUTH_CLIENT_ID` and `TS_AUDIENCE`.
+3. Set the repository variable `DEPLOY_ENABLED=true`. Until it is set, merges only build the image.
+   A manual run of the workflow deploys regardless.
 
 ## Useful commands
 

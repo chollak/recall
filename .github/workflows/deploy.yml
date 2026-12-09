@@ -43,38 +43,36 @@ jobs:
 
   deploy:
     needs: image
-    # Off until the VPS is set up: the repository variable DEPLOY_ENABLED=true switches it on.
-    if: github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    # Off until the server is ready: the repository variable DEPLOY_ENABLED=true switches it on.
+    if: github.event_name != 'pull_request' && (vars.DEPLOY_ENABLED == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: production
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      packages: read
     steps:
       - uses: actions/checkout@v4
-      - name: SSH key
-        env:
-          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+      - name: Connect to the server
+        uses: ./.github/actions/vps
+        with:
+          client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          host: ${{ vars.VPS_HOST || 'kapelka' }}
+      - name: Copy deploy files
         run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-      - name: Copy compose files
+          ssh vps 'mkdir -p ~/recall/deploy ~/recall/docker/postgres'
+          scp -q deploy/docker-compose.prod.yml deploy/deploy.sh vps:recall/deploy/
+          scp -q docker/postgres/init.sql vps:recall/docker/postgres/
+      - name: Deploy
         env:
-          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
-        run: |
-          ssh "$TARGET" 'mkdir -p ~/recall/deploy ~/recall/docker/postgres'
-          scp deploy/docker-compose.prod.yml deploy/Caddyfile "$TARGET:~/recall/deploy/"
-          scp docker/postgres/init.sql "$TARGET:~/recall/docker/postgres/"
-      - name: Pull and restart
-        env:
-          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
-          TAG: ${{ github.sha }}
         run: |
-          # The job token can read the image only while this job runs; nothing long-lived stays on the VPS.
-          printf '%s' "$TOKEN" | ssh "$TARGET" "docker login ghcr.io -u $ACTOR --password-stdin"
-          ssh "$TARGET" "cd ~/recall/deploy && export RECALL_IMAGE=$IMAGE:$TAG && \
-            docker compose -f docker-compose.prod.yml --env-file .env.production pull && \
-            docker compose -f docker-compose.prod.yml --env-file .env.production \$(cat .compose-profiles 2>/dev/null) up -d --remove-orphans && \
-            docker logout ghcr.io && docker image prune -f"
+          # The job token reads the image only while this job runs; nothing long-lived stays on the server.
+          printf '%s' "$TOKEN" | ssh vps "docker login ghcr.io -u $ACTOR --password-stdin >/dev/null"
+          set +e
+          ssh vps "recall/deploy/deploy.sh $IMAGE:$GITHUB_SHA"
+          code=$?
+          ssh vps 'docker logout ghcr.io >/dev/null'
+          exit $code

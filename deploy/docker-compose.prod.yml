@@ -62,20 +62,5 @@ services:
     command: ["pnpm", "--filter", "@recall/worker", "start"]
     mem_limit: 384m
 
-  # HTTPS with automatic certificates. Skip it (no --profile proxy) when the server
-  # already runs nginx or Caddy on ports 80/443, and proxy to the two host ports instead.
-  caddy:
-    image: caddy:2
-    profiles: [proxy]
-    restart: unless-stopped
-    environment:
-      RECALL_DOMAIN: ${RECALL_DOMAIN:?set RECALL_DOMAIN in .env.production}
-    ports: ["80:80", "443:443"]
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-    mem_limit: 128m
-
 volumes:
   pgdata:
-  caddy_data:
