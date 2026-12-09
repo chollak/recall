@@ -107,7 +107,13 @@ export function processItem(deps: ProcessDeps, itemId: string): Promise<ProcessO
           para: analysis.para,
           cleanText,
         });
-        const people = await linkPeopleToItem(deps.db, item.userId, item.id, analysis.people);
+        const people = await linkPeopleToItem(
+          deps.db,
+          item.userId,
+          item.id,
+          analysis.people,
+          analysis.relations,
+        );
         if (analysis.remindAt) {
           await scheduleReminder(deps.db, item.userId, item.id, analysis.remindAt);
           if (owner?.telegramId && deps.sendMessage) {
