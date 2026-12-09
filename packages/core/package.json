@@ -12,7 +12,8 @@
     "./search": "./src/search.ts",
     "./chat": "./src/chat.ts",
     "./import": "./src/import.ts",
-    "./digest": "./src/digest.ts"
+    "./digest": "./src/digest.ts",
+    "./rate-limit": "./src/rate-limit.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

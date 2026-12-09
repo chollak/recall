@@ -1,3 +1,4 @@
+import { checkAiLimit, limitMessage } from "@recall/core/rate-limit";
 import { searchItems } from "@recall/core/search";
 import { listItems, listTagsForItems } from "@recall/db";
 import { KIND_LABEL, TYPE_LABEL } from "@/server/item-view";
@@ -28,14 +29,18 @@ export default async function SearchPage({
   const filtered = hasFilter(params);
   const { db } = getDb();
   // A query searches by meaning and words; filters alone list the matching records, newest first.
-  const results = q
-    ? await searchItems({ db, ai: getAi() }, user.id, q, 20, filter)
-    : filtered
-      ? (await listItems(db, user.id, { ...filter, limit: 50 })).map((item) => ({
-          item,
-          snippet: "",
-        }))
-      : [];
+  const limit = q ? await checkAiLimit(db, user.id, "search") : null;
+  const limited = limit && !limit.ok ? limitMessage("search", limit.retryAfterMinutes) : null;
+  const results = limited
+    ? []
+    : q
+      ? await searchItems({ db, ai: getAi() }, user.id, q, 20, filter)
+      : filtered
+        ? (await listItems(db, user.id, { ...filter, limit: 50 })).map((item) => ({
+            item,
+            snippet: "",
+          }))
+        : [];
   const tags = await listTagsForItems(
     db,
     user.id,
@@ -119,7 +124,8 @@ export default async function SearchPage({
           )}
         </div>
       </form>
-      {(q || filtered) && results.length === 0 && (
+      {limited && <p className="rounded-lg bg-amber-50 px-4 py-3 text-amber-900">{limited}</p>}
+      {!limited && (q || filtered) && results.length === 0 && (
         <p className="text-neutral-600">
           Ничего не нашлось. Попробуйте сказать по-другому или убрать фильтры.
         </p>

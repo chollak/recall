@@ -1,4 +1,5 @@
 import { answerQuestion } from "@recall/core/chat";
+import { checkAiLimit, limitMessage } from "@recall/core/rate-limit";
 import { getAi, getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
 
@@ -31,7 +32,10 @@ export default async function ChatPage({
   const user = await requireUser();
   const raw = (await searchParams).q;
   const q = (Array.isArray(raw) ? raw[0] : raw)?.trim().slice(0, 500) ?? "";
-  const result = q ? await answerQuestion({ db: getDb().db, ai: getAi() }, user.id, q) : null;
+  const { db } = getDb();
+  const limit = q ? await checkAiLimit(db, user.id, "chat") : null;
+  const result = q && limit?.ok ? await answerQuestion({ db, ai: getAi() }, user.id, q) : null;
+  const limited = limit && !limit.ok ? limitMessage("chat", limit.retryAfterMinutes) : null;
   const known = new Set(result?.citations.map((c) => c.n));
 
   return (
@@ -49,6 +53,7 @@ export default async function ChatPage({
           Спросить
         </button>
       </form>
+      {limited && <p className="rounded-lg bg-amber-50 px-4 py-3 text-amber-900">{limited}</p>}
       {result && (
         <article className="rounded-xl border border-neutral-200 bg-white p-4 [overflow-wrap:anywhere]">
           <p className="whitespace-pre-wrap leading-relaxed">

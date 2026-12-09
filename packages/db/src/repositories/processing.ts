@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, lt, min, sql } from "drizzle-orm";
 import type { Database } from "../client";
 import { aiCalls, items, itemTags, tags } from "../schema";
 import type { Item } from "./items";
@@ -163,4 +163,24 @@ export async function listTagsForItems(
     .orderBy(asc(tags.name));
   for (const row of rows) result.set(row.itemId, [...(result.get(row.itemId) ?? []), row.name]);
   return result;
+}
+
+/** How many AI calls with these purposes the user made since a moment, and the oldest one. */
+export async function countAiCalls(
+  db: Database,
+  userId: string,
+  purposes: string[],
+  since: Date,
+): Promise<{ count: number; oldest: Date | null }> {
+  const [row] = await db
+    .select({ count: count(), oldest: min(aiCalls.createdAt) })
+    .from(aiCalls)
+    .where(
+      and(
+        eq(aiCalls.userId, userId),
+        inArray(aiCalls.purpose, purposes),
+        gte(aiCalls.createdAt, since),
+      ),
+    );
+  return { count: row?.count ?? 0, oldest: row?.oldest ?? null };
 }
