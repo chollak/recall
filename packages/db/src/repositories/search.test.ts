@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EMBEDDING_DIMENSIONS } from "../schema";
 import { createTestDb, type TestDb } from "../testing/test-db";
 import { replaceChunks } from "./embeddings";
-import { createItem } from "./items";
+import { createItem, listItems } from "./items";
+import { completeItem } from "./processing";
 import { getItemsByIds, searchChunksByText, searchChunksByVector } from "./search";
 import { upsertTelegramUser } from "./users";
 
@@ -49,5 +50,52 @@ describe("search", () => {
     expect((await getItemsByIds(handle.db, user.id, [a.id, foreign.id])).map((i) => i.id)).toEqual([
       a.id,
     ]);
+  });
+
+  it("narrows search and the feed by type, kind, tag and date", async () => {
+    const user = await upsertTelegramUser(handle.db, { telegramId: 402 });
+    const link = await createItem(handle.db, user.id, {
+      type: "link",
+      sourceUrl: "https://x.dev",
+      createdAt: new Date("2026-01-01T00:00:00Z"),
+    });
+    const note = await createItem(handle.db, user.id, { type: "note" });
+    await completeItem(handle.db, link, {
+      title: "L",
+      summary: "",
+      cleanText: "",
+      tags: ["поиск"],
+      kind: "note",
+      para: "resource",
+    });
+    await completeItem(handle.db, note, {
+      title: "N",
+      summary: "",
+      cleanText: "",
+      tags: ["идеи"],
+      kind: "idea",
+      para: "inbox",
+    });
+    await replaceChunks(handle.db, link.id, [{ text: "поиск по смыслу", embedding: vec(0) }]);
+    await replaceChunks(handle.db, note.id, [{ text: "поиск идей", embedding: vec(0, 0.1) }]);
+
+    const ids = (hits: { itemId: string }[]) => hits.map((h) => h.itemId);
+    expect(
+      ids(await searchChunksByText(handle.db, user.id, "поиск", 30, { type: "note" })),
+    ).toEqual([note.id]);
+    expect(
+      ids(await searchChunksByVector(handle.db, user.id, vec(0), 30, { tag: "поиск" })),
+    ).toEqual([link.id]);
+    expect(
+      ids(
+        await searchChunksByText(handle.db, user.id, "поиск", 30, {
+          since: new Date("2026-06-01"),
+        }),
+      ),
+    ).toEqual([note.id]);
+    expect((await listItems(handle.db, user.id, { kind: "idea" })).map((i) => i.id)).toEqual([
+      note.id,
+    ]);
+    expect(await listItems(handle.db, user.id, { tag: "нет" })).toEqual([]);
   });
 });

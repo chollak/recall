@@ -3,6 +3,7 @@ import {
   type Database,
   getItemsByIds,
   type Item,
+  type ItemFilter,
   searchChunksByText,
   searchChunksByVector,
   type VectorHit,
@@ -57,13 +58,14 @@ export async function searchItems(
   userId: string,
   query: string,
   limit = 20,
+  filter: ItemFilter = {},
 ): Promise<SearchResult[]> {
   const q = query.trim();
   if (!q) return [];
   const [embedding] = await deps.ai.embed([q], { purpose: "search_query", userId });
   const [nearest, byText] = await Promise.all([
-    embedding ? searchChunksByVector(deps.db, userId, embedding) : Promise.resolve([]),
-    searchChunksByText(deps.db, userId, q),
+    embedding ? searchChunksByVector(deps.db, userId, embedding, 30, filter) : Promise.resolve([]),
+    searchChunksByText(deps.db, userId, q, 30, filter),
   ]);
   const byVector = relevantVectorHits(nearest);
   const fused = reciprocalRankFusion([

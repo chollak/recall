@@ -60,11 +60,13 @@ export function ItemCard({
       {tags.length > 0 && (
         <ul className="mt-2 flex flex-wrap gap-1.5">
           {tags.map((tag) => (
-            <li
-              key={tag}
-              className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700"
-            >
-              #{tag}
+            <li key={tag}>
+              <a
+                href={`/search?tag=${encodeURIComponent(tag)}`}
+                className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700 hover:bg-neutral-200"
+              >
+                #{tag}
+              </a>
             </li>
           ))}
         </ul>
