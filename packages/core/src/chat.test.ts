@@ -2,7 +2,7 @@ import { FakeAiProvider } from "@recall/ai";
 import { completeItem, createItem, replaceChunks, schema, upsertTelegramUser } from "@recall/db";
 import { createTestDb, type TestDb } from "@recall/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { answerQuestion, describePeople, NOTHING_FOUND, stripMarkdown } from "./chat";
+import { answerQuestion, describePeople, NOTHING_FOUND, quoteOf, stripMarkdown } from "./chat";
 
 let handle: TestDb;
 
@@ -46,6 +46,7 @@ describe("answerQuestion", () => {
     expect(result.citations).toHaveLength(1);
     expect(result.citations[0]).toMatchObject({ n: 1 });
     expect(result.citations[0]?.url).toMatch(/^https:\/\/example\.com\//);
+    expect(result.citations[0]?.quote).toBeTruthy();
 
     const call = ai.calls.find((c) => c.purpose === "chat_answer");
     expect(call?.input).toContain('<source n="1">');
@@ -103,5 +104,15 @@ describe("stripMarkdown", () => {
     ).toBe(
       "Итог\nНурсултан знает PHP [1].\n— первый важный пункт [2]\n— второй\nкод x и 2 * 3 = 6",
     );
+  });
+});
+
+describe("quoteOf", () => {
+  it("keeps short text and cuts long text at a word", () => {
+    expect(quoteOf("  короткий   текст ")).toBe("короткий текст");
+    const long = "слово ".repeat(100);
+    const q = quoteOf(long);
+    expect(q.endsWith("слово…")).toBe(true);
+    expect(q.length).toBeLessThanOrEqual(281);
   });
 });

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { isActive, NAV, type NavIcon } from "./nav";
 
 const ICON_PATHS: Record<NavIcon, string> = {
@@ -35,6 +36,18 @@ function Icon({ name }: { name: NavIcon }) {
  */
 export function AppNav({ inbox }: { inbox: number }) {
   const pathname = usePathname();
+  const router = useRouter();
+  // Cmd+K / Ctrl+K opens «Спросить» from anywhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        router.push("/search");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [router]);
   return (
     <nav
       aria-label="Разделы"
