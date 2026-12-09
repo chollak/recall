@@ -1,6 +1,8 @@
 import { MAX_IMPORT_ITEMS } from "@recall/core/import";
 import { requireUser } from "@/server/session";
+import { wipeData } from "./data-actions";
 import { addDemo, removeDemo } from "./demo-actions";
+import { WIPE_WORD } from "./wipe-word";
 
 export const metadata = { title: "Импорт · Recall" };
 
@@ -24,6 +26,7 @@ export default async function ImportPage({
   const created = Number(first(params.created));
   const skipped = Number(first(params.skipped) ?? 0);
   const demo = first(params.demo);
+  const wipe = first(params.wipe);
 
   return (
     <div className="flex flex-col gap-6">
@@ -91,6 +94,45 @@ export default async function ImportPage({
             </button>
           </form>
         </div>
+      </section>
+      <section className="flex flex-col gap-2 border-t border-neutral-200 pt-6 text-sm">
+        <h2 className="font-medium">Ваши данные</h2>
+        <p className="text-neutral-600">
+          Выгрузка: все записи с тегами, люди, связи и напоминания одним JSON-файлом.
+        </p>
+        <a
+          href="/api/export"
+          className="self-start rounded-lg border border-neutral-300 px-4 py-2 hover:bg-neutral-100"
+        >
+          Скачать всё (JSON)
+        </a>
+        {wipe === "done" && (
+          <p className="rounded-lg bg-green-50 px-4 py-3 text-green-800">Все данные удалены.</p>
+        )}
+        {wipe === "confirm" && (
+          <p className="rounded-lg bg-red-50 px-4 py-3 text-red-800">
+            Чтобы удалить, впишите слово «{WIPE_WORD}».
+          </p>
+        )}
+        <details>
+          <summary className="cursor-pointer text-red-600">Удалить все данные</summary>
+          <form action={wipeData} className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="text-neutral-600">
+              Удалятся все записи, люди и напоминания, без возврата. Аккаунт и бот останутся.
+              Впишите «{WIPE_WORD}»:
+            </span>
+            <input
+              name="confirm"
+              required
+              autoComplete="off"
+              aria-label="Подтверждение"
+              className="rounded-md border border-neutral-300 px-2 py-1"
+            />
+            <button type="submit" className="rounded-md bg-red-600 px-3 py-1 text-white">
+              Удалить всё
+            </button>
+          </form>
+        </details>
       </section>
     </div>
   );
