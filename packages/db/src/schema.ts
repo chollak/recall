@@ -80,6 +80,8 @@ export const items = pgTable(
     /** Telegram file_id of a voice or audio message; the worker downloads it for transcription. */
     telegramFileId: text("telegram_file_id"),
     mediaDurationSec: integer("media_duration_sec"),
+    /** When the person confirmed the AI's filing in the inbox; null = still waiting for a look. */
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

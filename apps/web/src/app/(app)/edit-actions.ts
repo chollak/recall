@@ -1,6 +1,6 @@
 "use server";
 
-import { schema, setItemTags, updateItemClassification } from "@recall/db";
+import { markReviewed, schema, setItemTags, updateItemClassification } from "@recall/db";
 import { newRequestId } from "@recall/observability";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -36,6 +36,20 @@ export async function retagItem(form: FormData): Promise<void> {
   getLogger().info(
     { request_id: newRequestId(), user_id: user.id, item_id: itemId, tags: names.length, ok },
     "item retagged",
+  );
+  revalidatePath("/", "layout");
+}
+
+const reviewForm = z.object({ itemId: z.uuid().optional() });
+
+/** «Ок» in the inbox: one record, or every waiting record when no id is sent. */
+export async function reviewItem(form: FormData): Promise<void> {
+  const { itemId } = reviewForm.parse(Object.fromEntries(form));
+  const user = await requireUser();
+  const changed = await markReviewed(getDb().db, user.id, itemId);
+  getLogger().info(
+    { request_id: newRequestId(), user_id: user.id, item_id: itemId, changed },
+    "inbox reviewed",
   );
   revalidatePath("/", "layout");
 }

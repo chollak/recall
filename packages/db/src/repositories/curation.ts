@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 import type { Database } from "../client";
 import { items, itemTags, tags } from "../schema";
 import type { Item } from "./items";
@@ -66,4 +66,57 @@ export async function setItemTags(
       .values(ids.map((t) => ({ itemId, tagId: t.id, source: "user" as const })));
     return true;
   });
+}
+
+/** Records stay in the inbox this long; older unconfirmed ones drop out quietly. */
+export const INBOX_DAYS = 14;
+
+function inboxWhere(userId: string, now: Date) {
+  return and(
+    eq(items.userId, userId),
+    eq(items.status, "ready"),
+    isNull(items.reviewedAt),
+    gte(items.createdAt, new Date(now.getTime() - INBOX_DAYS * 86_400_000)),
+  );
+}
+
+/** Ready records the person hasn't confirmed yet, newest first. */
+export async function listInbox(
+  db: Database,
+  userId: string,
+  limit = 50,
+  now = new Date(),
+): Promise<Item[]> {
+  return db
+    .select()
+    .from(items)
+    .where(inboxWhere(userId, now))
+    .orderBy(desc(items.createdAt), desc(items.id))
+    .limit(limit);
+}
+
+export async function countInbox(db: Database, userId: string, now = new Date()): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(items).where(inboxWhere(userId, now));
+  return row?.n ?? 0;
+}
+
+/** «Ок» on one record, or on all of them when `itemId` is omitted. Returns how many changed. */
+export async function markReviewed(
+  db: Database,
+  userId: string,
+  itemId?: string,
+  now = new Date(),
+): Promise<number> {
+  const rows = await db
+    .update(items)
+    .set({ reviewedAt: now })
+    .where(
+      and(
+        eq(items.userId, userId),
+        isNull(items.reviewedAt),
+        itemId ? eq(items.id, itemId) : undefined,
+      ),
+    )
+    .returning({ id: items.id });
+  return rows.length;
 }

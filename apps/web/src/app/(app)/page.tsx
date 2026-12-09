@@ -1,4 +1,10 @@
-import { countItemsByPara, listItems, listRelatedItems, listUpcomingReminders } from "@recall/db";
+import {
+  countInbox,
+  countItemsByPara,
+  listItems,
+  listRelatedItems,
+  listUpcomingReminders,
+} from "@recall/db";
 import { displayTitle, KIND_DOT, KIND_LABEL, TYPE_LABEL } from "@/server/item-view";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
@@ -68,8 +74,9 @@ export default async function TodayPage() {
   const user = await requireUser();
   const { db } = getDb();
   const now = new Date();
-  const [counts, reminders, recent] = await Promise.all([
+  const [counts, inbox, reminders, recent] = await Promise.all([
     countItemsByPara(db, user.id),
+    countInbox(db, user.id),
     listUpcomingReminders(db, user.id, 20),
     listItems(db, user.id, { limit: 5, since: new Date(now.getTime() - WEEK_MS) }),
   ]);
@@ -94,7 +101,6 @@ export default async function TodayPage() {
     recent.map((i) => ({ id: i.id, title: displayTitle(i) })),
     related,
   );
-  const inbox = counts.inbox ?? 0;
   const heading = now.toLocaleDateString("ru-RU", {
     timeZone: user.timezone,
     weekday: "long",
@@ -142,10 +148,10 @@ export default async function TodayPage() {
 
       {inbox > 0 && (
         <a
-          href="/library?folder=inbox"
+          href="/inbox"
           className="rounded-xl border border-blue-300 bg-blue-50 px-4 py-3 font-medium text-blue-900 hover:bg-blue-100"
         >
-          Во входящих {inbox}: разобрать →
+          Входящие: {inbox} на проверку →
         </a>
       )}
 

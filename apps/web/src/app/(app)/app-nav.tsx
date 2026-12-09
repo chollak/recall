@@ -9,7 +9,7 @@ const ICON_PATHS: Record<NavIcon, string> = {
     "M12 3v2m0 14v2M5.6 5.6l1.4 1.4m10 10 1.4 1.4M3 12h2m14 0h2M5.6 18.4 7 17m10-10 1.4-1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
   library: "M4 4h5v16H4zM10 4h5v16h-5zM16 5l4 1-3 14-4-1",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zm9 2-4.35-4.35",
-  chat: "M4 5h16v11H9l-5 4V5z",
+  inbox: "M4 13h4l2 3h4l2-3h4M5 5h14l1 8v6H4v-6l1-8z",
   people:
     "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 10a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3",
 };
@@ -33,7 +33,7 @@ function Icon({ name }: { name: NavIcon }) {
  * The one navigation of the app: a bottom tab bar on phones (under the thumb),
  * a left sidebar from `md` up. Rendered once so each section is one link.
  */
-export function AppNav() {
+export function AppNav({ inbox }: { inbox: number }) {
   const pathname = usePathname();
   return (
     <nav
@@ -57,8 +57,18 @@ export function AppNav() {
                     : "text-neutral-500 hover:text-neutral-900 md:hover:bg-neutral-50"
                 }`}
               >
-                <Icon name={item.icon} />
-                {item.label}
+                <span className="relative">
+                  <Icon name={item.icon} />
+                  {item.icon === "inbox" && inbox > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-blue-600 px-1 text-center text-[10px] leading-4 font-semibold text-white md:hidden">
+                      {inbox > 99 ? "99+" : inbox}
+                    </span>
+                  )}
+                </span>
+                <span className="md:flex-1">{item.label}</span>
+                {item.icon === "inbox" && inbox > 0 && (
+                  <span className="hidden text-xs text-neutral-500 md:inline">{inbox}</span>
+                )}
               </Link>
             </li>
           );
