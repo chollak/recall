@@ -1,7 +1,11 @@
 import { createLiveAiProvider } from "@recall/ai";
 import { envSchema, parseEnv } from "@recall/core";
 import {
+  EXTRACT_THOUGHTS_QUEUE,
+  type ExtractThoughtsJob,
+  enqueueExtractThoughts,
   enqueueProcessItem,
+  extractThoughtsJob,
   PROCESS_ITEM_QUEUE,
   type ProcessItemJob,
   processItemJob,
@@ -9,6 +13,7 @@ import {
 } from "@recall/core/queue";
 import {
   createDb,
+  listItemsWithoutThoughts,
   listStaleNewItemIds,
   listUnindexedItems,
   recordAiCall,
@@ -17,6 +22,7 @@ import {
 import { createLogger, newRequestId, runWithContext, withSpan } from "@recall/observability";
 import { startTracing } from "@recall/observability/tracing";
 import { sendWeeklyDigests } from "./digest";
+import { extractItemThoughts } from "./extract-thoughts";
 import { createFetchPage } from "./fetch-page";
 import { createHeartbeat } from "./heartbeat";
 import { indexItem } from "./index-item";
@@ -69,11 +75,27 @@ const deps = {
 const boss = await startQueue(env.DATABASE_URL);
 boss.on("error", (err) => logger.error({ err }, "queue error"));
 
+// Thoughts are their own job: a failed extraction must not redo the whole record.
+const processDeps = {
+  ...deps,
+  onReady: async (item: { id: string; userId: string }) => {
+    await enqueueExtractThoughts(boss, { itemId: item.id, userId: item.userId });
+  },
+};
+
 await boss.work<ProcessItemJob>(PROCESS_ITEM_QUEUE, { batchSize: 1 }, async ([job]) => {
   if (!job) return;
   const { itemId } = processItemJob.parse(job.data);
   await runWithContext({ requestId: `job-${job.id}` }, () =>
-    withSpan("process_item", { item_id: itemId }, () => processItem(deps, itemId)),
+    withSpan("process_item", { item_id: itemId }, () => processItem(processDeps, itemId)),
+  );
+});
+
+await boss.work<ExtractThoughtsJob>(EXTRACT_THOUGHTS_QUEUE, { batchSize: 1 }, async ([job]) => {
+  if (!job) return;
+  const data = extractThoughtsJob.parse(job.data);
+  await runWithContext({ requestId: `job-${job.id}` }, () =>
+    withSpan("extract_thoughts", { item_id: data.itemId }, () => extractItemThoughts(deps, data)),
   );
 });
 
@@ -110,6 +132,9 @@ async function runSweep() {
   if (reminded) logger.info({ count: reminded }, "reminders sent");
   const digests = await sendWeeklyDigests(deps);
   if (digests) logger.info({ count: digests }, "weekly digests sent");
+  // New records get thoughts here too: within a minute of being ready, and old ones as backfill.
+  for (const item of await listItemsWithoutThoughts(database.db, 10))
+    await enqueueExtractThoughts(boss, { itemId: item.id, userId: item.userId });
   // Backfill: items processed before indexing existed, or seeded demo data.
   for (const item of await listUnindexedItems(database.db, 20)) {
     await indexItem(deps, {

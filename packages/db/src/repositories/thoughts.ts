@@ -90,6 +90,8 @@ export async function saveItemThoughts(
             .values(
               rows.map((r) => ({
                 ...r,
+                // A thought without a vector is still a thought; it just won't be found by meaning.
+                embedding: r.embedding.length > 0 ? r.embedding : null,
                 userId,
                 itemId,
                 decidedAt: r.status === "proposed" ? null : new Date(),

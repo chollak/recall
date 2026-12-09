@@ -34,6 +34,8 @@ export interface ProcessDeps {
   editMessage?: EditMessage | undefined;
   /** Without it (no bot token) voice items wait in the queue. */
   downloadVoice?: DownloadVoice | undefined;
+  /** Called once the record is ready, e.g. to queue thought extraction; failures are logged. */
+  onReady?: ((item: { id: string; userId: string }) => Promise<void>) | undefined;
 }
 
 export type ProcessOutcome = "ready" | "skipped" | "deferred";
@@ -144,6 +146,9 @@ export function processItem(deps: ProcessDeps, itemId: string): Promise<ProcessO
               .catch((err: unknown) => deps.logger.warn({ err }, "reminder confirmation not sent"));
           }
         }
+        await deps
+          .onReady?.({ id: item.id, userId: item.userId })
+          .catch((err: unknown) => deps.logger.warn({ err }, "follow-up not queued, sweep will"));
         deps.logger.info(
           {
             type: item.type,
