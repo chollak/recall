@@ -1,5 +1,6 @@
+import { schema } from "@recall/db";
 import { describe, expect, it } from "vitest";
-import { displayTitle, domainOf, statusLabel } from "./item-view";
+import { displayTitle, domainOf, KIND_LABEL, PARA_LABEL, statusLabel } from "./item-view";
 
 describe("item view helpers", () => {
   it("shows a bare domain for http(s) links only", () => {
@@ -20,5 +21,12 @@ describe("item view helpers", () => {
     expect(displayTitle({ title: null, rawText: null, sourceUrl: "https://x.dev" })).toBe(
       "https://x.dev",
     );
+  });
+});
+
+describe("folder and kind labels", () => {
+  it("name every PARA folder and kind the schema allows", () => {
+    expect(Object.keys(PARA_LABEL)).toEqual([...schema.paraEnum.enumValues]);
+    expect(Object.keys(KIND_LABEL)).toEqual([...schema.itemKindEnum.enumValues]);
   });
 });

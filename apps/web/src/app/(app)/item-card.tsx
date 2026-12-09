@@ -1,5 +1,12 @@
 import type { Item } from "@recall/db";
-import { displayTitle, domainOf, statusLabel, TYPE_LABEL } from "@/server/item-view";
+import {
+  displayTitle,
+  domainOf,
+  KIND_LABEL,
+  PARA_LABEL,
+  statusLabel,
+  TYPE_LABEL,
+} from "@/server/item-view";
 
 export function ItemCard({
   item,
@@ -20,7 +27,15 @@ export function ItemCard({
   return (
     <li className="rounded-xl border border-neutral-200 bg-white p-4">
       <div className="flex items-center gap-2 text-xs text-neutral-500">
-        <span>{TYPE_LABEL[item.type]}</span>
+        <span>{item.kind ? KIND_LABEL[item.kind] : TYPE_LABEL[item.type]}</span>
+        {item.status === "ready" && (
+          <>
+            <span aria-hidden>·</span>
+            <a href={`/?folder=${item.para}`} className="hover:underline">
+              {PARA_LABEL[item.para]}
+            </a>
+          </>
+        )}
         {href && domain && (
           <>
             <span aria-hidden>·</span>

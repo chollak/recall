@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, type SQL, sql } from "drizzle-orm";
 import type { Database } from "../client";
 import { items } from "../schema";
 
@@ -68,22 +68,39 @@ export async function getItem(db: Database, userId: string, id: string): Promise
 export async function listItems(
   db: Database,
   userId: string,
-  options: { limit?: number | undefined; after?: ItemCursor | undefined } = {},
+  options: {
+    limit?: number | undefined;
+    after?: ItemCursor | undefined;
+    para?: Item["para"] | undefined;
+    kind?: NonNullable<Item["kind"]> | undefined;
+  } = {},
 ): Promise<Item[]> {
   const limit = Math.min(Math.max(options.limit ?? 20, 1), 100);
   const { after } = options;
-  const where = after
-    ? and(
-        eq(items.userId, userId),
-        sql`(${items.createdAt}, ${items.id}) < (${after.createdAt}, ${after.id})`,
-      )
-    : eq(items.userId, userId);
+  const filters: SQL[] = [eq(items.userId, userId)];
+  if (after)
+    filters.push(sql`(${items.createdAt}, ${items.id}) < (${after.createdAt}, ${after.id})`);
+  if (options.para) filters.push(eq(items.para, options.para));
+  if (options.kind) filters.push(eq(items.kind, options.kind));
   return db
     .select()
     .from(items)
-    .where(where)
+    .where(and(...filters))
     .orderBy(desc(items.createdAt), desc(items.id))
     .limit(limit);
+}
+
+/** How many items sit in each PARA folder, for the feed tabs. */
+export async function countItemsByPara(
+  db: Database,
+  userId: string,
+): Promise<Partial<Record<Item["para"], number>>> {
+  const rows = await db
+    .select({ para: items.para, n: count() })
+    .from(items)
+    .where(eq(items.userId, userId))
+    .groupBy(items.para);
+  return Object.fromEntries(rows.map((r) => [r.para, r.n]));
 }
 
 /** Worker-side status transition; `error` is cleared unless the item failed. */

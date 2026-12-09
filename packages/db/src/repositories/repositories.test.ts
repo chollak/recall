@@ -1,8 +1,15 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { schema } from "../index";
 import { createTestDb, type TestDb } from "../testing/test-db";
-import { createItem, getItem, listItems, saveTelegramItem, setItemStatus } from "./items";
+import {
+  countItemsByPara,
+  createItem,
+  getItem,
+  listItems,
+  saveTelegramItem,
+  setItemStatus,
+} from "./items";
 import { upsertTelegramUser } from "./users";
 
 let handle: TestDb;
@@ -75,6 +82,26 @@ describe("items", () => {
     expect(first.map((i) => i.rawText)).toEqual(["three", "two"]);
     const next = await listItems(handle.db, user.id, { limit: 2, after: first.at(-1) });
     expect(next.map((i) => i.rawText)).toEqual(["one"]);
+  });
+
+  it("filters by folder and type and counts folders", async () => {
+    const user = await upsertTelegramUser(handle.db, { telegramId: 7 });
+    const idea = await createItem(handle.db, user.id, { type: "note", rawText: "idea" });
+    const task = await createItem(handle.db, user.id, { type: "note", rawText: "task" });
+    await createItem(handle.db, user.id, { type: "note", rawText: "inbox" });
+    await handle.db
+      .update(schema.items)
+      .set({ para: "project", kind: "idea" })
+      .where(eq(schema.items.id, idea.id));
+    await handle.db
+      .update(schema.items)
+      .set({ para: "project", kind: "task" })
+      .where(eq(schema.items.id, task.id));
+    const project = await listItems(handle.db, user.id, { para: "project" });
+    expect(project.map((i) => i.rawText).sort()).toEqual(["idea", "task"]);
+    const ideas = await listItems(handle.db, user.id, { para: "project", kind: "idea" });
+    expect(ideas.map((i) => i.rawText)).toEqual(["idea"]);
+    expect(await countItemsByPara(handle.db, user.id)).toEqual({ project: 2, inbox: 1 });
   });
 
   it("pages items saved at the same moment without losing any", async () => {
