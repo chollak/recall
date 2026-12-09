@@ -124,6 +124,12 @@ export default async function SearchPage({
           )}
         </div>
       </form>
+      <a
+        href={q ? `/chat?q=${encodeURIComponent(q)}` : "/chat"}
+        className="rounded-xl border border-blue-300 bg-blue-50 px-4 py-2.5 text-sm font-medium text-blue-900 hover:bg-blue-100"
+      >
+        ✦ {q ? `Спросить ИИ: «${q}»` : "Задать вопрос ИИ по своей базе"}
+      </a>
       {limited && <p className="rounded-lg bg-amber-50 px-4 py-3 text-amber-900">{limited}</p>}
       {!limited && (q || filtered) && results.length === 0 && (
         <p className="text-neutral-600">

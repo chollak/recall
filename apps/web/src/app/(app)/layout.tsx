@@ -1,5 +1,7 @@
+import { countInbox } from "@recall/db";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
 import { AppNav } from "./app-nav";
 
@@ -7,9 +9,10 @@ export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const user = await requireUser();
+  const inbox = await countInbox(getDb().db, user.id);
   return (
     <div className="min-h-dvh md:pl-56">
-      <AppNav />
+      <AppNav inbox={inbox} />
       <header className="sticky top-0 z-10 border-b border-neutral-200 bg-neutral-50/95 backdrop-blur">
         <div className="mx-auto flex max-w-2xl items-center gap-4 px-4 py-3 sm:px-6">
           <Link href="/" className="text-lg font-semibold md:hidden">
