@@ -54,6 +54,9 @@ export const users = pgTable("users", {
   telegramId: bigint("telegram_id", { mode: "number" }).unique(),
   displayName: text("display_name"),
   timezone: text("timezone").notNull().default("Asia/Tashkent"),
+  /** Morning brief in Telegram: on/off and the local hour it is sent at. */
+  briefEnabled: boolean("brief_enabled").notNull().default(true),
+  briefHour: smallint("brief_hour").notNull().default(9),
   plan: planEnum("plan").notNull().default("free"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -82,6 +85,8 @@ export const items = pgTable(
     mediaDurationSec: integer("media_duration_sec"),
     /** When the person confirmed the AI's filing in the inbox; null = still waiting for a look. */
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    /** When thoughts were extracted from this record; null = not yet. */
+    thoughtsAt: timestamp("thoughts_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -274,4 +279,83 @@ export const sessions = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("sessions_user_idx").on(t.userId)],
+);
+
+export const thoughtStatusEnum = pgEnum("thought_status", ["proposed", "kept", "dismissed"]);
+export const thoughtRelationEnum = pgEnum("thought_relation", [
+  "develops",
+  "contradicts",
+  "example",
+  "similar",
+]);
+
+/**
+ * One idea in a sentence or three, taken from a record. AI proposes thoughts; the person
+ * keeps or dismisses each one and may add their own take. Kept thoughts come back in briefs.
+ */
+export const thoughts = pgTable(
+  "thoughts",
+  {
+    id: id(),
+    userId: userRef(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    /** The idea as a claim, e.g. «Онбординг важнее фич в первую неделю». */
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    /** A short quote from the source that backs the thought. */
+    quote: text("quote"),
+    status: thoughtStatusEnum("status").notNull().default("proposed"),
+    /** The person's own opinion on the thought. */
+    userTake: text("user_take"),
+    /** The bot message with this thought's buttons; a reply to it becomes the take. */
+    telegramMessageId: bigint("telegram_message_id", { mode: "number" }),
+    /** A voice reply being transcribed into this thought's take. */
+    takeItemId: uuid("take_item_id").references(() => items.id, { onDelete: "set null" }),
+    embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    lastShownAt: timestamp("last_shown_at", { withTimezone: true }),
+    showCount: integer("show_count").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("thoughts_user_status_created_idx").on(t.userId, t.status, t.createdAt.desc()),
+    index("thoughts_item_idx").on(t.itemId),
+    index("thoughts_embedding_hnsw").using("hnsw", t.embedding.op("vector_cosine_ops")),
+    uniqueIndex("thoughts_user_tg_message_uq").on(t.userId, t.telegramMessageId),
+  ],
+);
+
+/** How two thoughts relate; stored in both directions. */
+export const thoughtLinks = pgTable(
+  "thought_links",
+  {
+    fromThoughtId: uuid("from_thought_id")
+      .notNull()
+      .references(() => thoughts.id, { onDelete: "cascade" }),
+    toThoughtId: uuid("to_thought_id")
+      .notNull()
+      .references(() => thoughts.id, { onDelete: "cascade" }),
+    relation: thoughtRelationEnum("relation").notNull(),
+    score: real("score").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.fromThoughtId, t.toThoughtId] })],
+);
+
+/** One morning brief per user and local day; the row is the lock that stops a second send. */
+export const briefs = pgTable(
+  "briefs",
+  {
+    id: id(),
+    userId: userRef(),
+    /** Local date "YYYY-MM-DD" in the user's zone. */
+    day: text("day").notNull(),
+    text: text("text"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("briefs_user_day_uq").on(t.userId, t.day)],
 );
