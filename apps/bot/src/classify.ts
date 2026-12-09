@@ -42,11 +42,28 @@ export function classifyMessage(message: Message): Capture | null {
   const text = message.text ?? message.caption ?? "";
   const entities = message.entities ?? message.caption_entities;
 
+  // Anything forwarded is someone else's words: saved as a post, never "tidied" as the user's own.
   const origin = message.forward_origin;
   if (origin?.type === "channel") {
     const { chat } = origin;
     const sourceUrl = chat.username ? `https://t.me/${chat.username}/${origin.message_id}` : null;
     return { type: "telegram_post", rawText: text || null, sourceUrl, title: chat.title };
+  }
+  if (origin) {
+    if (!text.trim()) return null;
+    const author =
+      origin.type === "user"
+        ? [origin.sender_user.first_name, origin.sender_user.last_name].filter(Boolean).join(" ")
+        : origin.type === "hidden_user"
+          ? origin.sender_user_name
+          : (origin.sender_chat.title ?? "Чат");
+    const [firstUrl] = urlsIn(text, entities);
+    return {
+      type: "telegram_post",
+      rawText: text.trim(),
+      sourceUrl: firstUrl ?? null,
+      title: author,
+    };
   }
 
   if (!text.trim()) return null;
