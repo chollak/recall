@@ -89,7 +89,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           <ul className="flex flex-col gap-1 text-sm">
             {people.map((p) => (
               <li key={p.id}>
-                <a href="/people" className="hover:underline">
+                <a href={`/people/${p.id}`} className="hover:underline">
                   {p.name}
                 </a>
                 {p.notes && <span className="text-neutral-500"> · {p.notes}</span>}

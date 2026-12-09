@@ -229,3 +229,109 @@ export async function mergePeople(
   });
   return true;
 }
+
+export async function getPerson(
+  db: Database,
+  userId: string,
+  personId: string,
+): Promise<Person | undefined> {
+  const [person] = await db
+    .select()
+    .from(people)
+    .where(and(eq(people.userId, userId), eq(people.id, personId)))
+    .limit(1);
+  return person;
+}
+
+export interface PersonFields {
+  name: string;
+  notes: string | null;
+  howMet: string | null;
+}
+
+/**
+ * Adds a person by hand. A person with the same name or alias (any case) is returned instead
+ * of a duplicate, so the AI and the user share one card.
+ */
+export async function createPerson(
+  db: Database,
+  userId: string,
+  fields: PersonFields & { knownDirectly: boolean },
+): Promise<{ person: Person; created: boolean }> {
+  const lower = fields.name.toLowerCase();
+  const [existing] = await db
+    .select()
+    .from(people)
+    .where(
+      and(
+        eq(people.userId, userId),
+        sql`(lower(${people.name}) = ${lower}
+          or exists (select 1 from unnest(${people.aliases}) a where lower(a) = ${lower}))`,
+      ),
+    )
+    .limit(1);
+  if (existing) return { person: existing, created: false };
+  const [person] = await db
+    .insert(people)
+    .values({ userId, ...fields })
+    .returning();
+  if (!person) throw new Error("person insert returned nothing");
+  return { person, created: true };
+}
+
+/** Edits name and notes; the old name stays as an alias so the AI still recognises it. */
+export async function updatePerson(
+  db: Database,
+  userId: string,
+  personId: string,
+  fields: PersonFields,
+): Promise<boolean> {
+  const current = await getPerson(db, userId, personId);
+  if (!current) return false;
+  const renamed = current.name.toLowerCase() !== fields.name.toLowerCase();
+  const aliases = renamed
+    ? [...new Set([...current.aliases, current.name])].filter(
+        (a) => a.toLowerCase() !== fields.name.toLowerCase(),
+      )
+    : current.aliases;
+  await db
+    .update(people)
+    .set({ ...fields, aliases, updatedAt: new Date() })
+    .where(and(eq(people.userId, userId), eq(people.id, personId)));
+  return true;
+}
+
+/** Deletes a person with their mentions and acquaintances; records stay. */
+export async function deletePerson(
+  db: Database,
+  userId: string,
+  personId: string,
+): Promise<boolean> {
+  const rows = await db
+    .delete(people)
+    .where(and(eq(people.userId, userId), eq(people.id, personId)))
+    .returning({ id: people.id });
+  return rows.length > 0;
+}
+
+/** Everyone the person is connected to, in either direction, by name. */
+export async function listConnections(
+  db: Database,
+  userId: string,
+  personId: string,
+): Promise<{ id: string; name: string; relation: string | null }[]> {
+  const edges = await db
+    .select()
+    .from(personEdges)
+    .where(or(eq(personEdges.fromPersonId, personId), eq(personEdges.toPersonId, personId)));
+  const others = new Map(
+    edges.map((e) => [e.fromPersonId === personId ? e.toPersonId : e.fromPersonId, e.relation]),
+  );
+  if (others.size === 0) return [];
+  const rows = await db
+    .select({ id: people.id, name: people.name })
+    .from(people)
+    .where(and(eq(people.userId, userId), inArray(people.id, [...others.keys()])))
+    .orderBy(asc(people.name));
+  return rows.map((r) => ({ ...r, relation: others.get(r.id) ?? null }));
+}
