@@ -1,6 +1,7 @@
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "../client";
-import { itemPeople, people, personEdges, reminders } from "../schema";
+import { itemPeople, people, reminders } from "../schema";
+import { connectPeople } from "./people";
 
 export interface Mention {
   name: string;
@@ -64,29 +65,9 @@ export async function linkPeopleToItem(
   for (const { a, b, relation } of relations) {
     const from = byName.get(a.toLowerCase());
     const to = byName.get(b.toLowerCase());
-    if (from && to && from !== to) await linkPeople(db, from, to, relation || null);
+    if (from && to && from !== to) await connectPeople(db, from, to, relation || null);
   }
   return ids;
-}
-
-/** One undirected edge per pair: an existing edge in either direction is kept as is. */
-async function linkPeople(
-  db: Database,
-  from: string,
-  to: string,
-  relation: string | null,
-): Promise<void> {
-  const [edge] = await db
-    .select({ from: personEdges.fromPersonId })
-    .from(personEdges)
-    .where(
-      or(
-        and(eq(personEdges.fromPersonId, from), eq(personEdges.toPersonId, to)),
-        and(eq(personEdges.fromPersonId, to), eq(personEdges.toPersonId, from)),
-      ),
-    )
-    .limit(1);
-  if (!edge) await db.insert(personEdges).values({ fromPersonId: from, toPersonId: to, relation });
 }
 
 /** One pending reminder per item: re-processing an item moves it instead of duplicating it. */

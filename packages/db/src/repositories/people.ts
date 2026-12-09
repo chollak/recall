@@ -1,6 +1,6 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { Database } from "../client";
-import { itemPeople, items, people } from "../schema";
+import { itemPeople, items, people, personEdges } from "../schema";
 
 export type Person = typeof people.$inferSelect;
 
@@ -90,4 +90,128 @@ export async function listItemsForPerson(
     .where(and(eq(items.userId, userId), eq(itemPeople.personId, personId)))
     .orderBy(desc(items.createdAt))
     .limit(limit);
+}
+
+/**
+ * One undirected edge per pair: an existing edge in either direction is kept, and only gets
+ * a relation when it had none. Callers check that both people belong to the same user.
+ */
+export async function connectPeople(
+  db: Database,
+  from: string,
+  to: string,
+  relation: string | null,
+): Promise<void> {
+  const [edge] = await db
+    .select()
+    .from(personEdges)
+    .where(
+      or(
+        and(eq(personEdges.fromPersonId, from), eq(personEdges.toPersonId, to)),
+        and(eq(personEdges.fromPersonId, to), eq(personEdges.toPersonId, from)),
+      ),
+    )
+    .limit(1);
+  if (!edge) {
+    await db.insert(personEdges).values({ fromPersonId: from, toPersonId: to, relation });
+  } else if (!edge.relation && relation) {
+    await db
+      .update(personEdges)
+      .set({ relation })
+      .where(
+        and(
+          eq(personEdges.fromPersonId, edge.fromPersonId),
+          eq(personEdges.toPersonId, edge.toPersonId),
+        ),
+      );
+  }
+}
+
+async function ownedIds(db: Database, userId: string, ids: string[]): Promise<Set<string>> {
+  const rows = await db
+    .select({ id: people.id })
+    .from(people)
+    .where(and(eq(people.userId, userId), inArray(people.id, ids)));
+  return new Set(rows.map((r) => r.id));
+}
+
+/** Manual edit from the people page. Returns false when the person is not the user's. */
+export async function setPersonKnown(
+  db: Database,
+  userId: string,
+  personId: string,
+  known: boolean,
+): Promise<boolean> {
+  const rows = await db
+    .update(people)
+    .set({ knownDirectly: known, updatedAt: new Date() })
+    .where(and(eq(people.userId, userId), eq(people.id, personId)))
+    .returning({ id: people.id });
+  return rows.length > 0;
+}
+
+/** Manual "A knows B" from the people page. Returns false unless both are the user's. */
+export async function connectOwnPeople(
+  db: Database,
+  userId: string,
+  a: string,
+  b: string,
+  relation: string | null,
+): Promise<boolean> {
+  if (a === b || (await ownedIds(db, userId, [a, b])).size !== 2) return false;
+  await connectPeople(db, a, b, relation);
+  return true;
+}
+
+/**
+ * Folds a duplicate into the person kept: mentions and acquaintances move over, the
+ * duplicate's name becomes an alias so the AI matches it next time, then it is deleted.
+ */
+export async function mergePeople(
+  db: Database,
+  userId: string,
+  keepId: string,
+  dropId: string,
+): Promise<boolean> {
+  if (keepId === dropId || (await ownedIds(db, userId, [keepId, dropId])).size !== 2) {
+    return false;
+  }
+  await db.transaction(async (tx) => {
+    const [keep] = await tx.select().from(people).where(eq(people.id, keepId));
+    const [drop] = await tx.select().from(people).where(eq(people.id, dropId));
+    if (!keep || !drop) return;
+    const mentions = await tx
+      .select({ itemId: itemPeople.itemId })
+      .from(itemPeople)
+      .where(eq(itemPeople.personId, dropId));
+    if (mentions.length) {
+      await tx
+        .insert(itemPeople)
+        .values(mentions.map((m) => ({ itemId: m.itemId, personId: keepId })))
+        .onConflictDoNothing();
+    }
+    const edges = await tx
+      .select()
+      .from(personEdges)
+      .where(or(eq(personEdges.fromPersonId, dropId), eq(personEdges.toPersonId, dropId)));
+    for (const e of edges) {
+      const other = e.fromPersonId === dropId ? e.toPersonId : e.fromPersonId;
+      if (other !== keepId) await connectPeople(tx, keepId, other, e.relation);
+    }
+    const aliases = [...new Set([...keep.aliases, drop.name, ...drop.aliases])].filter(
+      (a) => a.toLowerCase() !== keep.name.toLowerCase(),
+    );
+    await tx
+      .update(people)
+      .set({
+        aliases,
+        knownDirectly: keep.knownDirectly || drop.knownDirectly,
+        notes: keep.notes ?? drop.notes,
+        howMet: keep.howMet ?? drop.howMet,
+        updatedAt: new Date(),
+      })
+      .where(eq(people.id, keepId));
+    await tx.delete(people).where(and(eq(people.id, dropId), ne(people.id, keepId)));
+  });
+  return true;
 }
