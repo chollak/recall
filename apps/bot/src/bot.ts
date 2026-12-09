@@ -72,6 +72,12 @@ async function currentUser(ctx: Context, db: Database) {
  */
 export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): Bot {
   const { db, logger } = deps;
+  // The record is stored; if queueing fails the worker's sweep picks it up within a minute.
+  const queue = async (item: Item) => {
+    await deps.onItemSaved?.(item).catch((err: unknown) => {
+      logger.warn({ err }, "queueing failed, the sweep will retry");
+    });
+  };
   // grammY's default request timeout is 500 s. A long poll that hits a dead connection
   // (laptop sleep, Wi-Fi switch) then freezes the bot for minutes with no error. Long polls
   // wait 30 s server-side, so 60 s is enough for every call the bot makes.
@@ -149,7 +155,7 @@ export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): 
         if (!item) return;
         await withContextFields({ itemId: item.id }, async () => {
           logger.info({ added_chars: addition.length }, "item amended");
-          await deps.onItemSaved?.(item);
+          await queue(item);
           await ctx.reply(TEXT.amended(titleOf(target)), {
             reply_parameters: { message_id: ctx.message.message_id },
           });
@@ -167,11 +173,13 @@ export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): 
       });
       await withContextFields({ itemId: item.id }, async () => {
         logger.info({ type: item.type, created }, "item captured");
-        if (created) await deps.onItemSaved?.(item);
         const sentReply = await ctx.reply(created ? SAVED[capture.type] : TEXT.duplicate, {
           reply_parameters: { message_id: ctx.message.message_id },
         });
-        if (created) await setBotReplyId(db, user.id, item.id, sentReply.message_id);
+        if (!created) return;
+        // Store the reply id before queueing, so the worker can edit it into title and tags.
+        await setBotReplyId(db, user.id, item.id, sentReply.message_id);
+        await queue(item);
       });
     });
   });
@@ -190,7 +198,7 @@ export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): 
       if (!item) return;
       await withContextFields({ itemId: item.id }, async () => {
         logger.info({ chars: text.length }, "item edited");
-        await deps.onItemSaved?.(item);
+        await queue(item);
         await ctx.reply(TEXT.edited(titleOf(target)), {
           reply_parameters: { message_id: message.message_id },
         });

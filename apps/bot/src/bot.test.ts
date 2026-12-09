@@ -201,10 +201,10 @@ describe("bot", () => {
     expect(sent).toEqual([]);
   });
 
-  it("tells the user when saving fails, and keeps the item", async () => {
+  it("keeps the item and still confirms when queueing fails", async () => {
     onItemSaved.mockRejectedValueOnce(new Error("queue down"));
     await bot.handleUpdate(update({ text: "ещё мысль" }));
-    expect(replies()).toEqual([TEXT.failed]);
+    expect(replies()).toEqual(["Заметка сохранена."]);
     const [item] = await listItems(handle.db, (await me()).id, { limit: 1 });
     expect(item && (await getItem(handle.db, item.userId, item.id))?.rawText).toBe("ещё мысль");
   });

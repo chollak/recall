@@ -5,6 +5,7 @@ import {
   claimItem,
   completeItem,
   type Database,
+  getItem,
   getUserById,
   type Item,
   linkPeopleToItem,
@@ -18,8 +19,9 @@ import { type Logger, withContextFields } from "@recall/observability";
 import type { FetchPage } from "./fetch-page";
 import { indexItem } from "./index-item";
 import { formatWhen } from "./reminders";
+import { savedNotice } from "./saved-notice";
 import type { DownloadVoice } from "./telegram-files";
-import type { SendMessage } from "./telegram-send";
+import type { EditMessage, SendMessage } from "./telegram-send";
 
 export interface ProcessDeps {
   db: Database;
@@ -28,6 +30,8 @@ export interface ProcessDeps {
   logger: Logger;
   /** Confirms scheduled reminders in Telegram; optional. */
   sendMessage?: SendMessage | undefined;
+  /** Turns the bot's "saved" reply into title, tags and folder once processed; optional. */
+  editMessage?: EditMessage | undefined;
   /** Without it (no bot token) voice items wait in the queue. */
   downloadVoice?: DownloadVoice | undefined;
 }
@@ -114,6 +118,22 @@ export function processItem(deps: ProcessDeps, itemId: string): Promise<ProcessO
           analysis.people,
           analysis.relations,
         );
+        if (owner?.telegramId && deps.editMessage) {
+          // Re-read: the bot stores its reply id after queueing, possibly after we claimed the item.
+          const botReplyId = (await getItem(deps.db, item.userId, item.id))?.botReplyId;
+          if (botReplyId) {
+            const notice = savedNotice({
+              title: analysis.title,
+              tags: analysis.tags,
+              para: analysis.para,
+              people: analysis.people.map((p) => p.name),
+            });
+            // The record is ready either way; a stale chat message is not worth a retry.
+            await deps
+              .editMessage(owner.telegramId, botReplyId, notice)
+              .catch((err: unknown) => deps.logger.warn({ err }, "saved notice not updated"));
+          }
+        }
         if (analysis.remindAt) {
           await scheduleReminder(deps.db, item.userId, item.id, analysis.remindAt);
           if (owner?.telegramId && deps.sendMessage) {
