@@ -59,17 +59,22 @@ export default async function ChatPage({
               {result.citations.map((c) => (
                 <li key={c.n} id={`source-${c.n}`} className="text-neutral-600">
                   [{c.n}]{" "}
-                  {c.url?.startsWith("http") ? (
-                    <a
-                      href={c.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="hover:underline"
-                    >
-                      {c.title} ↗
-                    </a>
-                  ) : (
-                    c.title
+                  <a href={`/items/${c.itemId}`} className="hover:underline">
+                    {c.title}
+                  </a>
+                  {c.url?.startsWith("http") && (
+                    <>
+                      {" "}
+                      <a
+                        href={c.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="Открыть источник"
+                        className="hover:underline"
+                      >
+                        ↗
+                      </a>
+                    </>
                   )}
                 </li>
               ))}

@@ -14,14 +14,30 @@ import { ItemCard } from "./item-card";
 const filterSchema = z.object({
   folder: z.enum(schema.paraEnum.enumValues).optional().catch(undefined),
   kind: z.enum(schema.itemKindEnum.enumValues).optional().catch(undefined),
+  /** Feed page cursor: `<createdAt ISO>_<item id>` of the last item shown. */
+  before: z
+    .string()
+    .regex(/^[^_]+_[0-9a-f-]{36}$/)
+    .optional()
+    .catch(undefined),
 });
 
-type Filter = z.infer<typeof filterSchema>;
+type Filter = Omit<z.infer<typeof filterSchema>, "before"> & { before?: string | undefined };
+
+const PAGE_SIZE = 50;
+
+function parseCursor(before: string | undefined) {
+  if (!before) return undefined;
+  const [at, id] = before.split("_");
+  const createdAt = new Date(at ?? "");
+  return id && !Number.isNaN(createdAt.getTime()) ? { createdAt, id } : undefined;
+}
 
 function feedHref(filter: Filter): string {
   const params = new URLSearchParams();
   if (filter.folder) params.set("folder", filter.folder);
   if (filter.kind) params.set("kind", filter.kind);
+  if (filter.before) params.set("before", filter.before);
   const query = params.toString();
   return query ? `/?${query}` : "/";
 }
@@ -58,10 +74,20 @@ export default async function FeedPage({
   const { db } = getDb();
   const filter = filterSchema.parse(await searchParams);
   const items = await listItems(db, user.id, {
-    limit: 50,
+    limit: PAGE_SIZE,
     para: filter.folder,
     kind: filter.kind,
+    after: parseCursor(filter.before),
   });
+  const last = items.at(-1);
+  const nextHref =
+    items.length === PAGE_SIZE && last
+      ? feedHref({
+          folder: filter.folder,
+          kind: filter.kind,
+          before: `${last.createdAt.toISOString()}_${last.id}`,
+        })
+      : null;
   const counts = await countItemsByPara(db, user.id);
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const upcoming = await listUpcomingReminders(db, user.id, 5);
@@ -141,6 +167,14 @@ export default async function FeedPage({
           />
         ))}
       </ul>
+      {nextHref && (
+        <a
+          href={nextHref}
+          className="self-center rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-100"
+        >
+          Показать ещё
+        </a>
+      )}
     </div>
   );
 }

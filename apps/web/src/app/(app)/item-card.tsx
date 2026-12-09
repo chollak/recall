@@ -47,13 +47,9 @@ export function ItemCard({
         )}
       </div>
       <h2 className="mt-1 font-medium">
-        {href ? (
-          <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline">
-            {title}
-          </a>
-        ) : (
-          title
-        )}
+        <a href={`/items/${item.id}`} className="hover:underline">
+          {title}
+        </a>
       </h2>
       {item.summary && <p className="mt-1 text-sm text-neutral-600">{item.summary}</p>}
       {snippet && snippet !== item.summary && (
