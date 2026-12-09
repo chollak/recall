@@ -50,7 +50,7 @@ export default async function ChatPage({
         </button>
       </form>
       {result && (
-        <article className="rounded-xl border border-neutral-200 bg-white p-4">
+        <article className="rounded-xl border border-neutral-200 bg-white p-4 [overflow-wrap:anywhere]">
           <p className="whitespace-pre-wrap leading-relaxed">
             {withCitations(result.answer, known)}
           </p>

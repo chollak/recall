@@ -2,7 +2,7 @@ import { FakeAiProvider } from "@recall/ai";
 import { completeItem, createItem, replaceChunks, upsertTelegramUser } from "@recall/db";
 import { createTestDb, type TestDb } from "@recall/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { answerQuestion, NOTHING_FOUND } from "./chat";
+import { answerQuestion, NOTHING_FOUND, stripMarkdown } from "./chat";
 
 let handle: TestDb;
 
@@ -58,5 +58,17 @@ describe("answerQuestion", () => {
     const result = await answerQuestion({ db: handle.db, ai }, user.id, "что угодно");
     expect(result).toEqual({ answer: NOTHING_FOUND, citations: [] });
     expect(ai.calls.some((c) => c.purpose === "chat_answer")).toBe(false);
+  });
+});
+
+describe("stripMarkdown", () => {
+  it("removes emphasis and headings, turns bullets into dashes, keeps citations", () => {
+    expect(
+      stripMarkdown(
+        "## Итог\n**Нурсултан** знает PHP [1].\n- первый *важный* пункт [2]\n* второй\nкод `x` и 2 * 3 = 6",
+      ),
+    ).toBe(
+      "Итог\nНурсултан знает PHP [1].\n— первый важный пункт [2]\n— второй\nкод x и 2 * 3 = 6",
+    );
   });
 });
