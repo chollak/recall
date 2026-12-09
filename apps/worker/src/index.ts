@@ -21,6 +21,7 @@ import {
 } from "@recall/db";
 import { createLogger, newRequestId, runWithContext, withSpan } from "@recall/observability";
 import { startTracing } from "@recall/observability/tracing";
+import { sendMorningBriefs } from "./brief";
 import { sendWeeklyDigests } from "./digest";
 import { extractItemThoughts } from "./extract-thoughts";
 import { createFetchPage } from "./fetch-page";
@@ -132,6 +133,8 @@ async function runSweep() {
   if (reminded) logger.info({ count: reminded }, "reminders sent");
   const digests = await sendWeeklyDigests(deps);
   if (digests) logger.info({ count: digests }, "weekly digests sent");
+  const briefs = await sendMorningBriefs(deps);
+  if (briefs) logger.info({ count: briefs }, "morning briefs sent");
   // New records get thoughts here too: within a minute of being ready, and old ones as backfill.
   for (const item of await listItemsWithoutThoughts(database.db, 10))
     await enqueueExtractThoughts(boss, { itemId: item.id, userId: item.userId });
