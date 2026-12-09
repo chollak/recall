@@ -1,5 +1,6 @@
 import { MAX_IMPORT_ITEMS } from "@recall/core/import";
 import { requireUser } from "@/server/session";
+import { addDemo, removeDemo } from "./demo-actions";
 
 export const metadata = { title: "Импорт · Recall" };
 
@@ -22,6 +23,7 @@ export default async function ImportPage({
   const error = ERRORS[first(params.error) ?? ""];
   const created = Number(first(params.created));
   const skipped = Number(first(params.skipped) ?? 0);
+  const demo = first(params.demo);
 
   return (
     <div className="flex flex-col gap-6">
@@ -66,6 +68,30 @@ export default async function ImportPage({
           Загрузить
         </button>
       </form>
+      <section className="flex flex-col gap-2 border-t border-neutral-200 pt-6 text-sm">
+        <h2 className="font-medium">Демо-данные</h2>
+        <p className="text-neutral-600">
+          Примерные записи, люди и напоминания с тегом «демо», чтобы посмотреть, как всё работает.
+          Удаление стирает только их, ваши записи остаются.
+        </p>
+        {demo === "added" || demo === "removed" ? (
+          <p className="rounded-lg bg-green-50 px-4 py-3 text-green-800">
+            {demo === "added" ? "Демо-данные добавлены." : "Демо-данные удалены."}
+          </p>
+        ) : null}
+        <div className="flex gap-3">
+          <form action={addDemo}>
+            <button type="submit" className="rounded-lg border border-neutral-300 px-4 py-2">
+              Добавить демо
+            </button>
+          </form>
+          <form action={removeDemo}>
+            <button type="submit" className="rounded-lg border border-neutral-300 px-4 py-2">
+              Удалить демо
+            </button>
+          </form>
+        </div>
+      </section>
     </div>
   );
 }
