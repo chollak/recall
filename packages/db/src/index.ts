@@ -18,4 +18,5 @@ export * from "./repositories/users";
 export * as schema from "./schema";
 export { EMBEDDING_DIMENSIONS } from "./schema";
 export { DEMO_TAG } from "./seed/data";
+export { DEMO_FAMILY_TAG, removeDemoFamily, seedDemoFamily } from "./seed/family";
 export { removeDemoData, seedDemoData } from "./seed/seed";
