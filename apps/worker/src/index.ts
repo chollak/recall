@@ -23,7 +23,7 @@ import { indexItem } from "./index-item";
 import { ALL_TYPES, processItem } from "./process-item";
 import { deliverDueReminders } from "./reminders";
 import { createVoiceDownloader } from "./telegram-files";
-import { createMessageSender } from "./telegram-send";
+import { createMessageEditor, createMessageSender } from "./telegram-send";
 
 const env = parseEnv(
   envSchema.pick({
@@ -62,6 +62,7 @@ const deps = {
   fetchPage: createFetchPage(),
   downloadVoice: createVoiceDownloader(env.TELEGRAM_BOT_TOKEN),
   sendMessage: createMessageSender(env.TELEGRAM_BOT_TOKEN),
+  editMessage: createMessageEditor(env.TELEGRAM_BOT_TOKEN),
   logger,
 };
 

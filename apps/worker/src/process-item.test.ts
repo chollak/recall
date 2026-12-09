@@ -1,6 +1,13 @@
 import { FakeAiProvider } from "@recall/ai";
 import type { RawAnalysis } from "@recall/core/analyze";
-import { createItem, getItem, listItemTagNames, schema, upsertTelegramUser } from "@recall/db";
+import {
+  createItem,
+  getItem,
+  listItemTagNames,
+  schema,
+  setBotReplyId,
+  upsertTelegramUser,
+} from "@recall/db";
 import { createTestDb, type TestDb } from "@recall/db/testing";
 import { createLogger } from "@recall/observability";
 import { eq } from "drizzle-orm";
@@ -66,6 +73,26 @@ describe("processItem", () => {
     expect(await listItemTagNames(handle.db, userId, item.id)).toEqual(["ии", "поиск"]);
     expect(d.ai.calls[0]?.input).toContain("Заголовок страницы: Векторный поиск");
     await expect(processItem(d, item.id)).resolves.toBe("skipped");
+  });
+
+  it("turns the bot's saved reply into title, tags and folder", async () => {
+    const editMessage = vi.fn(async () => undefined);
+    const d = deps({ editMessage });
+    const item = await createItem(handle.db, userId, { type: "note", rawText: "про поиск" });
+    await setBotReplyId(handle.db, userId, item.id, 777);
+    await expect(processItem(d, item.id)).resolves.toBe("ready");
+    expect(editMessage).toHaveBeenCalledWith(
+      1,
+      777,
+      "✅ Сохранено: Векторный поиск\n#поиск #ии\nПапка: Ресурсы",
+    );
+  });
+
+  it("leaves imported records without a bot reply alone", async () => {
+    const editMessage = vi.fn(async () => undefined);
+    const item = await createItem(handle.db, userId, { type: "note", rawText: "импорт" });
+    await expect(processItem(deps({ editMessage }), item.id)).resolves.toBe("ready");
+    expect(editMessage).not.toHaveBeenCalled();
   });
 
   it("keeps the tidied thought, links people and schedules the reminder", async () => {
