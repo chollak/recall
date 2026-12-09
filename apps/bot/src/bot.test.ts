@@ -2,9 +2,12 @@ import {
   createItem,
   createLoginRequest,
   getItem,
+  getThought,
   listItems,
   listUpcomingReminders,
+  saveItemThoughts,
   scheduleReminder,
+  setThoughtMessageId,
   upsertTelegramUser,
 } from "@recall/db";
 import { createTestDb, type TestDb } from "@recall/db/testing";
@@ -252,5 +255,62 @@ describe("bot", () => {
     expect(
       sent.filter((c) => c.method === "answerCallbackQuery").map((c) => c.payload.text),
     ).toEqual([TEXT.reminderDone, TEXT.reminderGone]);
+  });
+
+  it("keeps, skips and records takes on thoughts", async () => {
+    const user = await me();
+    const source = await createItem(handle.db, user.id, { type: "link", sourceUrl: "https://a.b" });
+    const [a, b] = await saveItemThoughts(handle.db, user.id, source.id, [
+      { title: "Мысль А", body: "a", quote: null, status: "proposed", embedding: [] },
+      { title: "Мысль Б", body: "b", quote: null, status: "proposed", embedding: [] },
+    ]);
+    const aId = a?.id as string;
+    const bId = b?.id as string;
+    const press = (data: string, messageIdOf: number): Update => {
+      updateId += 1;
+      return {
+        update_id: updateId,
+        callback_query: {
+          id: `cb${updateId}`,
+          from,
+          chat_instance: "ci",
+          data,
+          message: { message_id: messageIdOf, date: 0, chat, text: "💡 Мысль" },
+        },
+      } as Update;
+    };
+    await bot.handleUpdate(press(`th:keep:${aId}`, 901));
+    expect((await getThought(handle.db, user.id, aId))?.status).toBe("kept");
+    expect(sent[1]?.payload).toMatchObject({ text: `💡 Мысль\n\n${TEXT.thoughtKept}` });
+
+    await bot.handleUpdate(press(`th:skip:${bId}`, 902));
+    expect((await getThought(handle.db, user.id, bId))?.status).toBe("dismissed");
+
+    // A text reply to the thought message becomes the take.
+    await setThoughtMessageId(handle.db, user.id, aId, 901);
+    sent = [];
+    await bot.handleUpdate(
+      update({
+        text: "согласен, проверял",
+        reply_to_message: { message_id: 901, date: 0, chat } as NonNullable<
+          Message["reply_to_message"]
+        >,
+      }),
+    );
+    expect((await getThought(handle.db, user.id, aId))?.userTake).toBe("согласен, проверял");
+    expect(replies()).toEqual([TEXT.takeSaved("Мысль А")]);
+
+    // A voice reply is saved as a record and queued; the worker fills the take in.
+    onItemSaved.mockClear();
+    await bot.handleUpdate(
+      update({
+        voice: { file_id: "voice-take", file_unique_id: "vt", duration: 5 },
+        reply_to_message: { message_id: 901, date: 0, chat } as NonNullable<
+          Message["reply_to_message"]
+        >,
+      }),
+    );
+    expect(onItemSaved).toHaveBeenCalledOnce();
+    expect(replies()).toContain(TEXT.takeVoice);
   });
 });

@@ -4,10 +4,14 @@ import {
   closeReminder,
   confirmLoginRequest,
   type Database,
+  decideThought,
   findItemByTelegramMessage,
+  findThoughtByTelegramMessage,
   type Item,
   saveTelegramItem,
   setBotReplyId,
+  setThoughtTake,
+  setThoughtTakeItem,
   snoozeReminder,
   upsertTelegramUser,
 } from "@recall/db";
@@ -27,8 +31,8 @@ export interface BotDeps {
 
 export const TEXT = {
   welcome:
-    "Привет! Я Recall, ваш второй мозг.\n\nПрисылайте ссылки, заметки, голосовые и пересланные посты, я всё сохраню, а ИИ разберёт и свяжет записи.\n\nВеб-версия: войдите через кнопку «Войти через Telegram».",
-  help: "Просто пришлите ссылку, текст, голосовое или перешлите пост из канала.\n\n/ask вопрос — спросить свою базу, например: /ask что я сохранял про поиск?",
+    "Привет! Я Recall, ваш второй мозг.\n\nПрисылайте статьи, видео, заметки, голосовые и посты. Из каждого я вытащу 1–3 главные мысли, а вы одним нажатием решите: «Беру» или «Мимо». Можно ответить своим мнением, текстом или голосом.\n\nЯ сам свяжу новые мысли со старыми, а по утрам буду возвращать то, что пора вспомнить.\n\nВеб-версия: войдите через кнопку «Войти через Telegram».",
+  help: "Пришлите ссылку, текст, голосовое или перешлите пост, и я предложу из него мысли.\n\nПод каждой мыслью: «Беру», «Мимо» или «Моё мнение». Чтобы добавить мнение позже, ответьте на сообщение с мыслью.\n\n/ask вопрос — спросить свою базу, например: /ask что я знаю про онбординг?",
   askUsage: "Напишите вопрос после команды, например: /ask что я сохранял про поиск?",
   askUnavailable: "Вопросы к базе пока недоступны.",
   loginOk: "Готово, вы вошли. Вернитесь в браузер, страница откроется сама.",
@@ -42,6 +46,12 @@ export const TEXT = {
   reminderHour: "⏰ Напомню через час",
   reminderDay: "📅 Напомню завтра в это же время",
   reminderGone: "Это напоминание уже закрыто.",
+  thoughtKept: "✓ Взял",
+  thoughtSkipped: "✕ Мимо",
+  thoughtAskTake: "💬 Ответьте на это сообщение текстом или голосом, и я запишу ваше мнение.",
+  thoughtGone: "Эта мысль уже удалена.",
+  takeSaved: (title: string) => `💬 Записал ваше мнение к мысли «${title}».`,
+  takeVoice: "Расшифрую голосовое и добавлю к мысли как ваше мнение.",
 } as const;
 
 const titleOf = (item: Item) => item.title ?? "без названия";
@@ -58,6 +68,8 @@ const LOGIN_PREFIX = "login_";
 /** Callback data of the buttons under a delivered reminder (sent by the worker). */
 const REMINDER_ACTION = /^rem:(done|hour|day):([0-9a-f-]{36})$/;
 const SNOOZE_MS = { hour: 3_600_000, day: 86_400_000 } as const;
+/** Callback data of the buttons under a proposed thought (sent by the worker). */
+const THOUGHT_ACTION = /^th:(keep|skip|take):([0-9a-f-]{36})$/;
 
 /** Plain text (no parse mode), so nothing in titles or answers needs escaping. */
 export function formatAnswer({ answer, citations }: ChatAnswer): string {
@@ -154,8 +166,37 @@ export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): 
   dm.on("message", async (ctx) => {
     const user = await currentUser(ctx, db);
     await withContextFields({ userId: user.id }, async () => {
-      // A text reply to a saved message (or to the bot's "saved") adds to that record.
       const replyTo = ctx.message.reply_to_message?.message_id;
+      // A reply to a thought is the person's take on it.
+      const thought = replyTo
+        ? await findThoughtByTelegramMessage(db, user.id, replyTo)
+        : undefined;
+      if (thought) {
+        const take = ctx.message.text?.trim();
+        if (take) {
+          await setThoughtTake(db, user.id, thought.id, take);
+          logger.info({ thoughtId: thought.id, chars: take.length }, "thought take saved");
+          await ctx.reply(TEXT.takeSaved(thought.title), {
+            reply_parameters: { message_id: ctx.message.message_id },
+          });
+          return;
+        }
+        const capture = classifyMessage(ctx.message);
+        if (capture?.type === "voice") {
+          const { item } = await saveTelegramItem(db, user.id, {
+            ...capture,
+            telegramMessageId: ctx.message.message_id,
+          });
+          await setThoughtTakeItem(db, user.id, thought.id, item.id);
+          logger.info({ thoughtId: thought.id, itemId: item.id }, "voice take queued");
+          await queue(item);
+          await ctx.reply(TEXT.takeVoice, {
+            reply_parameters: { message_id: ctx.message.message_id },
+          });
+          return;
+        }
+      }
+      // A text reply to a saved message (or to the bot's "saved") adds to that record.
       const addition = ctx.message.text?.trim();
       const target =
         replyTo && addition ? await findItemByTelegramMessage(db, user.id, replyTo) : undefined;
@@ -217,6 +258,32 @@ export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): 
           ? TEXT.reminderHour
           : TEXT.reminderDay;
     await ctx.answerCallbackQuery({ text: note });
+    const message = ctx.callbackQuery.message;
+    const original = message && "text" in message ? message.text : undefined;
+    // Without reply_markup the edit also removes the buttons, so they can't be pressed twice.
+    if (original) await ctx.editMessageText(`${original}\n\n${note}`);
+  });
+
+  // Buttons under a proposed thought: keep, skip, or answer with my own take.
+  dm.callbackQuery(THOUGHT_ACTION, async (ctx) => {
+    const user = await currentUser(ctx, db);
+    const [, action, thoughtId] = ctx.match;
+    if (!action || !thoughtId) return;
+    const thought = await decideThought(
+      db,
+      user.id,
+      thoughtId,
+      action === "skip" ? "dismissed" : "kept",
+    );
+    logger.info({ userId: user.id, thoughtId, action, ok: Boolean(thought) }, "thought button");
+    const note = !thought
+      ? TEXT.thoughtGone
+      : action === "skip"
+        ? TEXT.thoughtSkipped
+        : action === "keep"
+          ? TEXT.thoughtKept
+          : TEXT.thoughtAskTake;
+    await ctx.answerCallbackQuery({ text: action === "take" ? "Жду ваше мнение" : note });
     const message = ctx.callbackQuery.message;
     const original = message && "text" in message ? message.text : undefined;
     // Without reply_markup the edit also removes the buttons, so they can't be pressed twice.
