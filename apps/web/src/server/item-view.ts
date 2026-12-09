@@ -63,3 +63,14 @@ export function displayTitle(item: Pick<Item, "title" | "sourceUrl" | "rawText">
   const text = item.rawText?.trim();
   return item.title ?? (text ? text.slice(0, 120) : null) ?? item.sourceUrl ?? "Без названия";
 }
+
+/** Why a related record is shown: the tags it shares with this one, else closeness in meaning. */
+export function relatedReason(own: string[], theirs: string[]): string {
+  const shared = theirs.filter((t) => own.includes(t));
+  return shared.length > 0
+    ? `общие теги: ${shared
+        .slice(0, 3)
+        .map((t) => `#${t}`)
+        .join(" ")}`
+    : "похоже по смыслу";
+}
