@@ -125,11 +125,17 @@ export async function findSimilarThoughts(
   userId: string,
   embedding: number[],
   options: { limit?: number; minScore?: number; excludeItemId?: string } = {},
-): Promise<{ id: string; title: string; body: string; score: number }[]> {
+): Promise<{ id: string; title: string; body: string; userTake: string | null; score: number }[]> {
   const { limit = 8, minScore = 0.4, excludeItemId } = options;
   const score = sql<number>`1 - (${cosineDistance(thoughts.embedding, embedding)})`;
   const rows = await db
-    .select({ id: thoughts.id, title: thoughts.title, body: thoughts.body, score })
+    .select({
+      id: thoughts.id,
+      title: thoughts.title,
+      body: thoughts.body,
+      userTake: thoughts.userTake,
+      score,
+    })
     .from(thoughts)
     .where(
       and(

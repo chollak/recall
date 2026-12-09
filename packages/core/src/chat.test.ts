@@ -1,8 +1,22 @@
 import { FakeAiProvider } from "@recall/ai";
-import { completeItem, createItem, replaceChunks, schema, upsertTelegramUser } from "@recall/db";
+import {
+  completeItem,
+  createItem,
+  replaceChunks,
+  saveItemThoughts,
+  schema,
+  upsertTelegramUser,
+} from "@recall/db";
 import { createTestDb, type TestDb } from "@recall/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { answerQuestion, describePeople, NOTHING_FOUND, quoteOf, stripMarkdown } from "./chat";
+import {
+  answerQuestion,
+  describePeople,
+  describeThoughts,
+  NOTHING_FOUND,
+  quoteOf,
+  stripMarkdown,
+} from "./chat";
 
 let handle: TestDb;
 
@@ -114,5 +128,30 @@ describe("quoteOf", () => {
     const q = quoteOf(long);
     expect(q.endsWith("слово…")).toBe(true);
     expect(q.length).toBeLessThanOrEqual(281);
+  });
+});
+
+describe("describeThoughts", () => {
+  it("gives the model the person's own thoughts closest to the question", async () => {
+    const ai = new FakeAiProvider();
+    const user = await upsertTelegramUser(handle.db, { telegramId: 77 });
+    const item = await createItem(handle.db, user.id, { type: "note", rawText: "x" });
+    const [embedding] = await ai.embed(["онбординг"], { purpose: "t" });
+    const [t] = await saveItemThoughts(handle.db, user.id, item.id, [
+      {
+        title: "Онбординг важнее фич",
+        body: "Первая неделя решает",
+        quote: null,
+        status: "kept",
+        embedding: embedding ?? [],
+      },
+    ]);
+    const { setThoughtTake } = await import("@recall/db");
+    await setThoughtTake(handle.db, user.id, t?.id as string, "у нас так и было");
+    const text = await describeThoughts({ db: handle.db, ai }, user.id, "онбординг");
+    expect(text).toContain(
+      "- Онбординг важнее фич: Первая неделя решает (мнение пользователя: у нас так и было)",
+    );
+    expect(await describeThoughts({ db: handle.db, ai }, user.id, "совсем другое")).toBeNull();
   });
 });
