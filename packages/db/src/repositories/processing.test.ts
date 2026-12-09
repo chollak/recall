@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { schema } from "../index";
 import { createTestDb, type TestDb } from "../testing/test-db";
@@ -11,6 +12,7 @@ import {
   listUserTagNames,
   recordAiCall,
   releaseItem,
+  releaseStuckItems,
 } from "./processing";
 import { upsertTelegramUser } from "./users";
 
@@ -70,6 +72,21 @@ describe("processing", () => {
     });
     expect(ids).toContain(link.id);
     expect(ids).toHaveLength(1);
+  });
+
+  it("puts items stuck in processing back to new", async () => {
+    const user = await upsertTelegramUser(handle.db, { telegramId: 7101 });
+    const stuck = await createItem(handle.db, user.id, { type: "note", rawText: "a" });
+    const busy = await createItem(handle.db, user.id, { type: "note", rawText: "b" });
+    await claimItem(handle.db, stuck.id);
+    await claimItem(handle.db, busy.id);
+    await handle.db
+      .update(schema.items)
+      .set({ updatedAt: new Date(Date.now() - 20 * 60_000) })
+      .where(eq(schema.items.id, stuck.id));
+    expect(await releaseStuckItems(handle.db, new Date(Date.now() - 10 * 60_000))).toBe(1);
+    expect((await claimItem(handle.db, stuck.id))?.id).toBe(stuck.id);
+    expect(await claimItem(handle.db, busy.id)).toBeUndefined();
   });
 
   it("records AI cost with six decimals", async () => {

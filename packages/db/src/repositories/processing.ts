@@ -113,6 +113,20 @@ export async function listStaleNewItemIds(
   return rows.map((r) => r.id);
 }
 
+/**
+ * Items left in "processing" by a worker that died mid-job (restart, deploy, OOM). pg-boss
+ * retries the job, but the claim only takes new or failed items, so without this they would
+ * show «разбираю…» forever. Puts them back to "new" for the sweeper; returns how many.
+ */
+export async function releaseStuckItems(db: Database, olderThan: Date): Promise<number> {
+  const rows = await db
+    .update(items)
+    .set({ status: "new", updatedAt: new Date() })
+    .where(and(eq(items.status, "processing"), lt(items.updatedAt, olderThan)))
+    .returning({ id: items.id });
+  return rows.length;
+}
+
 export async function recordAiCall(
   db: Database,
   record: {
