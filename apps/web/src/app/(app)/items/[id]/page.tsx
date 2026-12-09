@@ -1,18 +1,11 @@
 import { getItem, listItemTagNames, listPeopleForItem, listRelatedItems } from "@recall/db";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import {
-  displayTitle,
-  domainOf,
-  KIND_DOT,
-  KIND_LABEL,
-  PARA_LABEL,
-  statusLabel,
-  TYPE_LABEL,
-} from "@/server/item-view";
+import { displayTitle, domainOf, statusLabel, TYPE_LABEL } from "@/server/item-view";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
 import { removeItem, retryItem } from "../../item-actions";
+import { ItemChips } from "../../item-chips";
 
 export const metadata = { title: "Запись · Recall" };
 
@@ -39,16 +32,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
         ← Библиотека
       </a>
       <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
-        <span className="flex items-center gap-1.5">
-          {item.kind && (
-            <span aria-hidden className={`size-2 rounded-full ${KIND_DOT[item.kind]}`} />
-          )}
-          {item.kind ? KIND_LABEL[item.kind] : TYPE_LABEL[item.type]}
-        </span>
-        <span aria-hidden>·</span>
-        <a href={`/library?folder=${item.para}`} className="hover:underline">
-          {PARA_LABEL[item.para]}
-        </a>
+        <span>{TYPE_LABEL[item.type]}</span>
         <span aria-hidden>·</span>
         <span>{item.createdAt.toLocaleString("ru-RU", { timeZone: user.timezone })}</span>
         {status && <span className="text-amber-700">· {status}</span>}
@@ -69,18 +53,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       {item.summary && (
         <p className="text-[17px] leading-relaxed text-neutral-600">{item.summary}</p>
       )}
-      {tags.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5">
-          {tags.map((tag) => (
-            <li
-              key={tag}
-              className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700"
-            >
-              #{tag}
-            </li>
-          ))}
-        </ul>
-      )}
+      {item.status === "ready" && <ItemChips item={item} tags={tags} />}
       {item.cleanText && (
         <section>
           <h2 className="mb-1 text-sm font-medium text-neutral-500">Текст</h2>
