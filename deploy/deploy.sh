@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Runs on the VPS (over Tailscale SSH from the deploy workflow) in ~/recall/deploy:
+#   deploy.sh <image>   pull, migrate, restart, wait for /api/health; on failure go back to the last good image
+#
+# Prints statuses only: the Actions log must never show a value from .env.production.
+# Exit codes: 0 deployed and healthy; 2 failed and rolled back; 3 failed and the rollback failed too.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+IMAGE="${1:?usage: deploy.sh <image>}"
+GOOD_FILE=.last-good-image
+HEALTH_URL="http://127.0.0.1:${WEB_HOST_PORT:-3100}/api/health"
+
+say() { printf 'recall-deploy: %s\n' "$*"; }
+compose() { RECALL_IMAGE="$1" docker compose -f docker-compose.prod.yml --env-file .env.production "${@:2}"; }
+
+[ -f .env.production ] || { say ".env.production is missing; see deploy/README.md"; exit 1; }
+
+healthy() {
+  for attempt in $(seq 1 45); do
+    if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$HEALTH_URL" || true)" = "200" ]; then
+      say "healthy after $attempt attempt(s)"
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+up() {
+  compose "$1" pull --quiet &&
+    compose "$1" up -d --remove-orphans >/dev/null 2>&1 &&
+    healthy
+}
+
+good="$(cat "$GOOD_FILE" 2>/dev/null || true)"
+say "deploying ${IMAGE##*:} (last good ${good##*:})"
+if up "$IMAGE"; then
+  printf '%s\n' "$IMAGE" >"$GOOD_FILE"
+  docker image prune -f >/dev/null
+  say "deployed"
+  exit 0
+fi
+compose "$IMAGE" ps --format '{{.Service}} {{.State}} {{.Status}}' | sed 's/^/  | /'
+[ -n "$good" ] || { say "failed and there is no good image to roll back to"; exit 3; }
+say "failed; rolling back to ${good##*:}"
+# Migrations only add; the previous code runs on the newer schema.
+if up "$good"; then say "rolled back, healthy"; exit 2; fi
+say "the rollback failed too"
+exit 3
