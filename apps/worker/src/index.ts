@@ -7,7 +7,13 @@ import {
   processItemJob,
   startQueue,
 } from "@recall/core/queue";
-import { createDb, listStaleNewItemIds, listUnindexedItems, recordAiCall } from "@recall/db";
+import {
+  createDb,
+  listStaleNewItemIds,
+  listUnindexedItems,
+  recordAiCall,
+  releaseStuckItems,
+} from "@recall/db";
 import { createLogger, newRequestId, runWithContext, withSpan } from "@recall/observability";
 import { startTracing } from "@recall/observability/tracing";
 import { sendWeeklyDigests } from "./digest";
@@ -80,7 +86,12 @@ const sweep = setInterval(() => {
   });
 }, SWEEP_MS);
 
+/** Longer than a job's 300 s expiry, so a live job is never taken away from its worker. */
+const STUCK_MS = 10 * 60_000;
+
 async function runSweep() {
+  const released = await releaseStuckItems(database.db, new Date(Date.now() - STUCK_MS));
+  if (released) logger.warn({ count: released }, "released items stuck in processing");
   const ids = await listStaleNewItemIds(database.db, {
     olderThan: new Date(Date.now() - SWEEP_MS),
     types: ALL_TYPES,
