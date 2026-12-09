@@ -1,12 +1,21 @@
 import { asc, eq, inArray, or } from "drizzle-orm";
 import type { Database } from "../client";
-import { digests, items, itemTags, people, personEdges, reminders, tags } from "../schema";
+import {
+  digests,
+  items,
+  itemTags,
+  people,
+  personEdges,
+  reminders,
+  tags,
+  thoughts,
+} from "../schema";
 
 export const EXPORT_VERSION = 1;
 
 /** Everything the user saved, as plain JSON; embeddings and internal fields are left out. */
 export async function exportUserData(db: Database, userId: string) {
-  const [itemRows, tagRows, peopleRows, reminderRows] = await Promise.all([
+  const [itemRows, tagRows, peopleRows, reminderRows, thoughtRows] = await Promise.all([
     db.select().from(items).where(eq(items.userId, userId)).orderBy(asc(items.createdAt)),
     db
       .select({ itemId: itemTags.itemId, name: tags.name })
@@ -19,6 +28,7 @@ export async function exportUserData(db: Database, userId: string) {
       .from(reminders)
       .where(eq(reminders.userId, userId))
       .orderBy(asc(reminders.remindAt)),
+    db.select().from(thoughts).where(eq(thoughts.userId, userId)).orderBy(asc(thoughts.createdAt)),
   ]);
   const tagsByItem = new Map<string, string[]>();
   for (const t of tagRows) tagsByItem.set(t.itemId, [...(tagsByItem.get(t.itemId) ?? []), t.name]);
@@ -64,6 +74,15 @@ export async function exportUserData(db: Database, userId: string) {
       a: names.get(e.fromPersonId) ?? e.fromPersonId,
       b: names.get(e.toPersonId) ?? e.toPersonId,
       relation: e.relation,
+    })),
+    thoughts: thoughtRows.map((t) => ({
+      itemId: t.itemId,
+      createdAt: t.createdAt,
+      status: t.status,
+      title: t.title,
+      body: t.body,
+      quote: t.quote,
+      myTake: t.userTake,
     })),
     reminders: reminderRows.map((r) => ({
       itemId: r.itemId,
