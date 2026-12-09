@@ -25,7 +25,7 @@ export function ItemCard({
   const status = statusLabel(item);
   const title = displayTitle(item);
   return (
-    <li className="rounded-xl border border-neutral-200 bg-white p-4">
+    <li className="rounded-xl border border-neutral-200 bg-white p-4 [overflow-wrap:anywhere]">
       <div className="flex items-center gap-2 text-xs text-neutral-500">
         <span>{item.kind ? KIND_LABEL[item.kind] : TYPE_LABEL[item.type]}</span>
         {item.status === "ready" && (
