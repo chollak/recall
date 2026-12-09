@@ -23,12 +23,12 @@ optionally, Caddy for HTTPS.
 
 Add these repository secrets, under the `production` environment:
 
-| Secret            | Value                                             |
-| ----------------- | ------------------------------------------------- |
-| `VPS_HOST`        | server IP or hostname                             |
-| `VPS_USER`        | deploy user                                       |
-| `VPS_SSH_KEY`     | the deploy private key                            |
-| `VPS_KNOWN_HOSTS` | the output of `ssh-keyscan <VPS_HOST>`            |
+| Secret            | Value                                  |
+| ----------------- | -------------------------------------- |
+| `VPS_HOST`        | server IP or hostname                  |
+| `VPS_USER`        | deploy user                            |
+| `VPS_SSH_KEY`     | the deploy private key                 |
+| `VPS_KNOWN_HOSTS` | the output of `ssh-keyscan <VPS_HOST>` |
 
 Then set the repository variable `DEPLOY_ENABLED=true`. Until it is set, merges only build the image.
 
