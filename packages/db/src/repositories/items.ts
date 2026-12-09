@@ -1,6 +1,6 @@
-import { and, count, desc, eq, or, type SQL, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, or, type SQL, sql } from "drizzle-orm";
 import type { Database } from "../client";
-import { items } from "../schema";
+import { items, itemTags, tags } from "../schema";
 
 export type Item = typeof items.$inferSelect;
 export type NewItem = Pick<
@@ -17,6 +17,33 @@ export type NewItem = Pick<
 /** Position in the feed; pass the last item's values to get the next page. */
 export type ItemCursor = Pick<Item, "createdAt" | "id">;
 export type ItemStatus = Item["status"];
+
+/** Narrows a feed or a search; every field is optional and they combine with AND. */
+export interface ItemFilter {
+  type?: Item["type"] | undefined;
+  kind?: NonNullable<Item["kind"]> | undefined;
+  para?: Item["para"] | undefined;
+  /** Exact tag name, as stored (lower case). */
+  tag?: string | undefined;
+  /** Saved at or after this moment. */
+  since?: Date | undefined;
+}
+
+/** WHERE conditions for one user's items matching the filter. */
+export function itemFilterSql(userId: string, filter: ItemFilter = {}): SQL[] {
+  const where: SQL[] = [eq(items.userId, userId)];
+  if (filter.type) where.push(eq(items.type, filter.type));
+  if (filter.kind) where.push(eq(items.kind, filter.kind));
+  if (filter.para) where.push(eq(items.para, filter.para));
+  if (filter.since) where.push(gte(items.createdAt, filter.since));
+  if (filter.tag)
+    where.push(
+      sql`exists (select 1 from ${itemTags} join ${tags} on ${tags.id} = ${itemTags.tagId}
+          where ${itemTags.itemId} = ${items.id} and ${tags.userId} = ${userId}
+          and ${tags.name} = ${filter.tag})`,
+    );
+  return where;
+}
 
 export async function createItem(db: Database, userId: string, input: NewItem): Promise<Item> {
   const [item] = await db
@@ -141,20 +168,16 @@ export async function getItem(db: Database, userId: string, id: string): Promise
 export async function listItems(
   db: Database,
   userId: string,
-  options: {
+  options: ItemFilter & {
     limit?: number | undefined;
     after?: ItemCursor | undefined;
-    para?: Item["para"] | undefined;
-    kind?: NonNullable<Item["kind"]> | undefined;
   } = {},
 ): Promise<Item[]> {
   const limit = Math.min(Math.max(options.limit ?? 20, 1), 100);
   const { after } = options;
-  const filters: SQL[] = [eq(items.userId, userId)];
+  const filters = itemFilterSql(userId, options);
   if (after)
     filters.push(sql`(${items.createdAt}, ${items.id}) < (${after.createdAt}, ${after.id})`);
-  if (options.para) filters.push(eq(items.para, options.para));
-  if (options.kind) filters.push(eq(items.kind, options.kind));
   return db
     .select()
     .from(items)

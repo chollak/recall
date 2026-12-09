@@ -1,7 +1,7 @@
 import { and, asc, cosineDistance, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "../client";
 import { chunks, items } from "../schema";
-import type { Item } from "./items";
+import { type Item, type ItemFilter, itemFilterSql } from "./items";
 
 export interface ChunkHit {
   itemId: string;
@@ -20,6 +20,7 @@ export async function searchChunksByVector(
   userId: string,
   embedding: number[],
   limit = 30,
+  filter: ItemFilter = {},
 ): Promise<VectorHit[]> {
   const distance = cosineDistance(chunks.embedding, embedding);
   const rows = await db
@@ -31,7 +32,7 @@ export async function searchChunksByVector(
     })
     .from(chunks)
     .innerJoin(items, eq(items.id, chunks.itemId))
-    .where(eq(items.userId, userId))
+    .where(and(...itemFilterSql(userId, filter)))
     .orderBy(chunks.itemId, asc(distance));
   return rows
     .sort((a, b) => Number(a.distance) - Number(b.distance))
@@ -53,6 +54,7 @@ export async function searchChunksByText(
   userId: string,
   query: string,
   limit = 30,
+  filter: ItemFilter = {},
 ): Promise<ChunkHit[]> {
   const tsQuery = sql`websearch_to_tsquery('simple', ${query})`;
   const rank = sql<number>`ts_rank(${chunks.tsv}, ${tsQuery})`;
@@ -65,7 +67,7 @@ export async function searchChunksByText(
     })
     .from(chunks)
     .innerJoin(items, eq(items.id, chunks.itemId))
-    .where(and(eq(items.userId, userId), sql`${chunks.tsv} @@ ${tsQuery}`))
+    .where(and(...itemFilterSql(userId, filter), sql`${chunks.tsv} @@ ${tsQuery}`))
     .orderBy(chunks.itemId, desc(rank));
   return rows
     .sort((a, b) => Number(b.rank) - Number(a.rank))
