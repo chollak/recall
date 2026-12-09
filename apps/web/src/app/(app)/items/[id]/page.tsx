@@ -34,7 +34,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   const showOriginal = original && original !== item.cleanText?.trim();
 
   return (
-    <article className="flex flex-col gap-4 [overflow-wrap:anywhere]">
+    <article className="flex max-w-[65ch] flex-col gap-4 [overflow-wrap:anywhere]">
       <a href="/library" className="text-sm text-neutral-500 hover:text-black">
         ← Библиотека
       </a>
@@ -53,7 +53,9 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
         <span>{item.createdAt.toLocaleString("ru-RU", { timeZone: user.timezone })}</span>
         {status && <span className="text-amber-700">· {status}</span>}
       </div>
-      <h1 className="text-xl font-semibold">{displayTitle(item)}</h1>
+      <h1 className="text-2xl leading-tight font-semibold text-neutral-900">
+        {displayTitle(item)}
+      </h1>
       {item.sourceUrl && domain && (
         <a
           href={item.sourceUrl}
@@ -64,7 +66,9 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           {domain} ↗
         </a>
       )}
-      {item.summary && <p className="text-neutral-700">{item.summary}</p>}
+      {item.summary && (
+        <p className="text-[17px] leading-relaxed text-neutral-600">{item.summary}</p>
+      )}
       {tags.length > 0 && (
         <ul className="flex flex-wrap gap-1.5">
           {tags.map((tag) => (
@@ -80,7 +84,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       {item.cleanText && (
         <section>
           <h2 className="mb-1 text-sm font-medium text-neutral-500">Текст</h2>
-          <p className="whitespace-pre-wrap leading-relaxed">{item.cleanText}</p>
+          <p className="text-[17px] leading-[1.75] whitespace-pre-wrap">{item.cleanText}</p>
         </section>
       )}
       {showOriginal && (

@@ -1,1 +1,54 @@
 @import "tailwindcss";
+
+/*
+ * Reading comfort. Light: warm off-white page, cards a shade lighter, body text not pure black.
+ * Dark (follows the system setting): the neutral scale is flipped, so every `neutral-*`,
+ * `white` and `black` utility keeps its role (page, card, border, quiet text, ink) without
+ * `dark:` variants on each element. The few coloured tints get dark counterparts.
+ */
+:root {
+  color-scheme: light dark;
+  --color-white: oklch(99.6% 0.003 90);
+  --color-neutral-50: oklch(97.2% 0.005 90);
+  --color-neutral-100: oklch(93.8% 0.006 90);
+  --color-neutral-200: oklch(90% 0.006 90);
+  --color-neutral-900: oklch(24% 0.005 90);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-black: oklch(96% 0.004 90);
+    --color-white: oklch(22% 0.006 90);
+    --color-neutral-50: oklch(17.5% 0.006 90);
+    --color-neutral-100: oklch(26% 0.006 90);
+    --color-neutral-200: oklch(31% 0.006 90);
+    --color-neutral-300: oklch(39% 0.006 90);
+    --color-neutral-400: oklch(54% 0.006 90);
+    --color-neutral-500: oklch(67% 0.005 90);
+    --color-neutral-600: oklch(75% 0.005 90);
+    --color-neutral-700: oklch(82% 0.004 90);
+    --color-neutral-800: oklch(87% 0.004 90);
+    --color-neutral-900: oklch(91% 0.004 90);
+    --color-amber-50: oklch(28% 0.04 75);
+    --color-amber-200: oklch(40% 0.06 75);
+    --color-amber-300: oklch(48% 0.08 75);
+    --color-amber-700: oklch(80% 0.12 75);
+    --color-amber-900: oklch(88% 0.08 75);
+    --color-blue-50: oklch(27% 0.04 255);
+    --color-blue-100: oklch(32% 0.05 255);
+    --color-blue-300: oklch(45% 0.09 255);
+    --color-blue-700: oklch(78% 0.1 255);
+    --color-blue-900: oklch(88% 0.06 255);
+    --color-green-50: oklch(27% 0.04 150);
+    --color-green-800: oklch(85% 0.08 150);
+    --color-red-50: oklch(27% 0.05 25);
+    --color-red-600: oklch(70% 0.16 25);
+    --color-red-700: oklch(76% 0.14 25);
+    --color-red-800: oklch(84% 0.1 25);
+  }
+}
+
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  text-rendering: optimizeLegibility;
+}

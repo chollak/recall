@@ -11,7 +11,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     <div className="min-h-dvh md:pl-56">
       <AppNav />
       <header className="sticky top-0 z-10 border-b border-neutral-200 bg-neutral-50/95 backdrop-blur">
-        <div className="mx-auto flex max-w-3xl items-center gap-4 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-2xl items-center gap-4 px-4 py-3 sm:px-6">
           <Link href="/" className="text-lg font-semibold md:hidden">
             Recall
           </Link>
@@ -30,7 +30,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           </form>
         </div>
       </header>
-      <main className="mx-auto min-w-0 max-w-3xl px-4 pt-5 pb-24 sm:px-6 md:pt-8 md:pb-10">
+      <main className="mx-auto min-w-0 max-w-2xl px-4 pt-5 pb-24 sm:px-6 md:pt-8 md:pb-10">
         {children}
       </main>
     </div>
