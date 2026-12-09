@@ -376,11 +376,12 @@ export async function pickThoughtsToResurface(
 ): Promise<ThoughtView[]> {
   const now = options.now ?? new Date();
   const { limit = 3, minAgeMs = 2 * 86_400_000, cooldownMs = 7 * 86_400_000 } = options;
+  // Raw `sql` params skip the column mapping, and postgres-js refuses a Date there.
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
   const fresh = sql<number>`(
     select count(*) from ${thoughtLinks}
     join ${thoughts} as fresh on fresh.id = ${thoughtLinks.toThoughtId}
-    where ${thoughtLinks.fromThoughtId} = ${thoughts.id} and fresh.created_at >= ${weekAgo}
+    where ${thoughtLinks.fromThoughtId} = ${thoughts.id} and fresh.created_at >= ${weekAgo.toISOString()}::timestamptz
   )`;
   const rows = await db
     .select(viewColumns)
