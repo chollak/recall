@@ -5,12 +5,17 @@ import { createTestDb, type TestDb } from "../testing/test-db";
 import { createItem } from "./items";
 import {
   connectOwnPeople,
+  createPerson,
+  deletePerson,
   findIntroPath,
+  getPerson,
+  listConnections,
   listItemsForPerson,
   listPeople,
   listPeopleForItem,
   mergePeople,
   setPersonKnown,
+  updatePerson,
 } from "./people";
 import { upsertTelegramUser } from "./users";
 
@@ -102,5 +107,46 @@ describe("manual people edits", () => {
 
     expect(await setPersonKnown(handle.db, user.id, bobur.id, true)).toBe(true);
     expect((await findIntroPath(handle.db, user.id, bobur.id))?.length).toBe(1);
+  });
+});
+
+describe("person cards by hand", () => {
+  it("adds without duplicates, renames keeping an alias, lists connections and deletes", async () => {
+    const user = await upsertTelegramUser(handle.db, { telegramId: 950 });
+    const other = await upsertTelegramUser(handle.db, { telegramId: 951 });
+    const base = { notes: null, howMet: null, knownDirectly: true };
+    const { person: kamila, created } = await createPerson(handle.db, user.id, {
+      ...base,
+      name: "Камила",
+    });
+    expect(created).toBe(true);
+    expect((await createPerson(handle.db, user.id, { ...base, name: "камила" })).created).toBe(
+      false,
+    );
+    const { person: timur } = await createPerson(handle.db, user.id, { ...base, name: "Тимур" });
+    await connectOwnPeople(handle.db, user.id, timur.id, kamila.id, "коллеги");
+
+    expect(
+      await updatePerson(handle.db, user.id, kamila.id, {
+        name: "Камила Юсупова",
+        notes: "дизайнер",
+        howMet: null,
+      }),
+    ).toBe(true);
+    expect(await getPerson(handle.db, user.id, kamila.id)).toMatchObject({
+      name: "Камила Юсупова",
+      aliases: ["Камила"],
+      notes: "дизайнер",
+    });
+    expect(
+      await updatePerson(handle.db, other.id, kamila.id, { name: "x", notes: null, howMet: null }),
+    ).toBe(false);
+    expect(await listConnections(handle.db, user.id, kamila.id)).toEqual([
+      { id: timur.id, name: "Тимур", relation: "коллеги" },
+    ]);
+
+    expect(await deletePerson(handle.db, other.id, kamila.id)).toBe(false);
+    expect(await deletePerson(handle.db, user.id, kamila.id)).toBe(true);
+    expect(await listConnections(handle.db, user.id, timur.id)).toEqual([]);
   });
 });
