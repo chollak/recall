@@ -50,7 +50,7 @@ async function run(
     { request_id: newRequestId(), user_id: user.id, action, ok, ...fields },
     "people edited",
   );
-  revalidatePath("/people");
+  revalidatePath("/people", "layout");
 }
 
 /** Marks a person as known personally or only through others. */
@@ -89,7 +89,7 @@ export async function addPerson(form: FormData): Promise<void> {
     { request_id: newRequestId(), user_id: user.id, action: "add", person_id: person.id, created },
     "people edited",
   );
-  revalidatePath("/people");
+  revalidatePath("/people", "layout");
   redirect(`/people/${person.id}`);
 }
 
