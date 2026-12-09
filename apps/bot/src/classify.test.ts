@@ -58,6 +58,51 @@ describe("classifyMessage", () => {
     });
   });
 
+  it("saves forwards from people and groups as posts, not as the user's own notes", () => {
+    const fromUser = classifyMessage(
+      msg({
+        text: "Богатство — это баланс доходов и расходов https://example.com/a",
+        entities: [{ type: "url", offset: 42, length: 21 }],
+        forward_origin: {
+          type: "user",
+          date: 0,
+          sender_user: { id: 5, is_bot: false, first_name: "Азиз", last_name: "Каримов" },
+        },
+      }),
+    );
+    expect(fromUser).toEqual({
+      type: "telegram_post",
+      rawText: "Богатство — это баланс доходов и расходов https://example.com/a",
+      sourceUrl: "https://example.com/a",
+      title: "Азиз Каримов",
+    });
+    expect(
+      classifyMessage(
+        msg({
+          text: "текст",
+          forward_origin: { type: "hidden_user", date: 0, sender_user_name: "Аноним" },
+        }),
+      ),
+    ).toMatchObject({ type: "telegram_post", title: "Аноним" });
+    expect(
+      classifyMessage(
+        msg({
+          caption: "из группы",
+          forward_origin: {
+            type: "chat",
+            date: 0,
+            sender_chat: { id: -7, type: "supergroup", title: "Простые финансы" },
+          },
+        }),
+      ),
+    ).toMatchObject({ type: "telegram_post", title: "Простые финансы", rawText: "из группы" });
+    expect(
+      classifyMessage(
+        msg({ forward_origin: { type: "hidden_user", date: 0, sender_user_name: "x" } }),
+      ),
+    ).toBeNull();
+  });
+
   it("saves voice and audio with duration", () => {
     expect(
       classifyMessage(msg({ audio: { file_id: "a", file_unique_id: "u", duration: 90 } })),
