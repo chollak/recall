@@ -15,11 +15,9 @@ export interface ContactCredentials {
 /** Downloads every card of the account's address books and parses them. */
 export type FetchContacts = (credentials: ContactCredentials) => Promise<ParsedCard[]>;
 
-/** iCloud contacts over CardDAV. A wrong Apple ID or app password throws ContactsAuthError. */
-export const fetchICloudContacts: FetchContacts = async ({ username, password }) => {
-  let client: Awaited<ReturnType<typeof createDAVClient>>;
+async function connect({ username, password }: ContactCredentials) {
   try {
-    client = await createDAVClient({
+    return await createDAVClient({
       serverUrl: ICLOUD_CARDDAV_URL,
       credentials: { username, password },
       authMethod: "Basic",
@@ -27,10 +25,20 @@ export const fetchICloudContacts: FetchContacts = async ({ username, password })
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (/401|unauthori[sz]ed|invalid credentials/i.test(message))
+    if (/401|403|unauthori[sz]ed|invalid credentials|forbidden/i.test(message))
       throw new ContactsAuthError("iCloud rejected the Apple ID or app password");
     throw error;
   }
+}
+
+/** Signs in only, to check an Apple ID and app password before saving them. */
+export async function checkICloudLogin(credentials: ContactCredentials): Promise<void> {
+  await connect(credentials);
+}
+
+/** iCloud contacts over CardDAV. A wrong Apple ID or app password throws ContactsAuthError. */
+export const fetchICloudContacts: FetchContacts = async (credentials) => {
+  const client = await connect(credentials);
   const books = await client.fetchAddressBooks();
   const cards: ParsedCard[] = [];
   for (const addressBook of books) {

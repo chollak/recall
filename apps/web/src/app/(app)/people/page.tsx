@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
 import { filterPeople, type PeopleScope, SCOPE_LABEL } from "./filter";
+import { PeopleTabs } from "./people-tabs";
 import { AddPerson } from "./person-forms";
 
 export const metadata = { title: "Люди · Recall" };
@@ -56,6 +57,7 @@ export default async function PeoplePage({
 
   return (
     <div className="flex flex-col gap-4">
+      <PeopleTabs current="list" />
       <h1 className="text-xl font-semibold">
         Люди <span className="text-neutral-500">{everyone.length}</span>
       </h1>

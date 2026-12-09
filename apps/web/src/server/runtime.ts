@@ -1,15 +1,19 @@
 import { type AiProvider, createLiveAiProvider } from "@recall/ai";
-import { envSchema, parseEnv } from "@recall/core";
+import { credentialsSecret, envSchema, parseEnv } from "@recall/core";
 import { createDb, type DbHandle, recordAiCall } from "@recall/db";
 import { createLogger, type Logger } from "@recall/observability";
 
-const webEnv = envSchema.pick({
-  NODE_ENV: true,
-  DATABASE_URL: true,
-  TELEGRAM_BOT_USERNAME: true,
-  BETTERSTACK_SOURCE_TOKEN: true,
-  BETTERSTACK_INGESTING_HOST: true,
-});
+const webEnv = envSchema
+  .pick({
+    NODE_ENV: true,
+    DATABASE_URL: true,
+    TELEGRAM_BOT_USERNAME: true,
+    TELEGRAM_WEBHOOK_SECRET: true,
+    CREDENTIALS_KEY: true,
+    BETTERSTACK_SOURCE_TOKEN: true,
+    BETTERSTACK_INGESTING_HOST: true,
+  })
+  .partial({ TELEGRAM_WEBHOOK_SECRET: true });
 
 let db: DbHandle | undefined;
 
@@ -52,4 +56,9 @@ export function getAi(): AiProvider {
     });
   }
   return ai;
+}
+
+/** The secret stored credentials are sealed with; null when the server has none (local dev). */
+export function getCredentialsSecret(): string | null {
+  return credentialsSecret(parseEnv(webEnv));
 }

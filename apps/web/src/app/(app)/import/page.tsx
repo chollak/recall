@@ -1,6 +1,9 @@
 import { MAX_IMPORT_ITEMS } from "@recall/core/import";
+import { getContactAccount, listPeople } from "@recall/db";
+import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
 import { saveBriefSettings } from "./brief-actions";
+import { ContactsSection } from "./contacts-section";
 import { wipeData } from "./data-actions";
 import { addDemo, removeDemo } from "./demo-actions";
 import { WIPE_WORD } from "./wipe-word";
@@ -28,10 +31,22 @@ export default async function ImportPage({
   const skipped = Number(first(params.skipped) ?? 0);
   const demo = first(params.demo);
   const wipe = first(params.wipe);
+  const { db } = getDb();
+  const [account, people] = await Promise.all([
+    getContactAccount(db, user.id),
+    listPeople(db, user.id),
+  ]);
 
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-xl font-semibold">Настройки</h1>
+      <ContactsSection
+        account={account}
+        notice={first(params.contacts)}
+        people={people}
+        selfPersonId={user.selfPersonId}
+        timezone={user.timezone}
+      />
       <section className="flex flex-col gap-3 rounded-2xl border border-neutral-200 bg-white p-4">
         <h2 className="font-medium">Утренняя подборка в Telegram</h2>
         <p className="text-sm text-neutral-600">

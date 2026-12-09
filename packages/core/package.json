@@ -19,6 +19,7 @@
     "./family": "./src/family.ts",
     "./vcard": "./src/vcard.ts",
     "./contacts": "./src/contacts.ts",
+    "./people-view": "./src/people-view.ts",
     "./rate-limit": "./src/rate-limit.ts"
   },
   "scripts": {
