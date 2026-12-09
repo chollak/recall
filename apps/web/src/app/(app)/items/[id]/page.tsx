@@ -1,9 +1,4 @@
-import {
-  getItem,
-  listItemTagNames,
-  listPeopleForItem,
-  listRelatedItems,
-} from "@recall/db";
+import { getItem, listItemTagNames, listPeopleForItem, listRelatedItems } from "@recall/db";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import {
@@ -67,7 +62,10 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       {tags.length > 0 && (
         <ul className="flex flex-wrap gap-1.5">
           {tags.map((tag) => (
-            <li key={tag} className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700">
+            <li
+              key={tag}
+              className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700"
+            >
               #{tag}
             </li>
           ))}
@@ -127,6 +125,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           <summary className="cursor-pointer hover:text-black">Удалить</summary>
           <form action={removeItem} className="mt-1">
             <input type="hidden" name="itemId" value={item.id} />
+            <input type="hidden" name="back" value="feed" />
             <button type="submit" className="text-red-600 underline">
               Да, удалить запись
             </button>
