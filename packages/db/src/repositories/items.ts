@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, or, sql } from "drizzle-orm";
 import type { Database } from "../client";
 import { items } from "../schema";
 
@@ -49,6 +49,56 @@ export async function saveTelegramItem(
     .limit(1);
   if (!existing) throw new Error("saveTelegramItem: conflict without an existing row");
   return { item: existing, created: false };
+}
+
+/** Remembers the bot's confirmation, so a reply to it finds the item. */
+export async function setBotReplyId(
+  db: Database,
+  userId: string,
+  itemId: string,
+  botReplyId: number,
+): Promise<void> {
+  await db
+    .update(items)
+    .set({ botReplyId })
+    .where(and(eq(items.userId, userId), eq(items.id, itemId)));
+}
+
+/** The item behind a Telegram message: the user's original message or the bot's reply to it. */
+export async function findItemByTelegramMessage(
+  db: Database,
+  userId: string,
+  messageId: number,
+): Promise<Item | undefined> {
+  const [item] = await db
+    .select()
+    .from(items)
+    .where(
+      and(
+        eq(items.userId, userId),
+        or(eq(items.telegramMessageId, messageId), eq(items.botReplyId, messageId)),
+      ),
+    )
+    .limit(1);
+  return item;
+}
+
+/**
+ * New text for an item the user added to or edited: the AI reads it again from scratch.
+ * Voice items keep their transcript in raw text, so an addition is appended the same way.
+ */
+export async function amendItem(
+  db: Database,
+  userId: string,
+  itemId: string,
+  rawText: string,
+): Promise<Item | undefined> {
+  const [item] = await db
+    .update(items)
+    .set({ rawText, status: "new", error: null, updatedAt: new Date() })
+    .where(and(eq(items.userId, userId), eq(items.id, itemId)))
+    .returning();
+  return item;
 }
 
 /** Scoped by user: another user's item id returns undefined, never their data. */

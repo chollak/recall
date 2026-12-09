@@ -75,6 +75,8 @@ export const items = pgTable(
     summary: text("summary"),
     error: text("error"),
     telegramMessageId: bigint("telegram_message_id", { mode: "number" }),
+    /** The bot's "saved" reply; replying to it amends this item. */
+    botReplyId: bigint("bot_reply_id", { mode: "number" }),
     /** Telegram file_id of a voice or audio message; the worker downloads it for transcription. */
     telegramFileId: text("telegram_file_id"),
     mediaDurationSec: integer("media_duration_sec"),
