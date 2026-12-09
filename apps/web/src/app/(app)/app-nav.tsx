@@ -1,0 +1,67 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { isActive, NAV, type NavIcon } from "./nav";
+
+const ICON_PATHS: Record<NavIcon, string> = {
+  feed: "M4 6h16M4 12h16M4 18h10",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zm9 2-4.35-4.35",
+  chat: "M4 5h16v11H9l-5 4V5z",
+  people:
+    "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 10a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3",
+};
+
+function Icon({ name }: { name: NavIcon }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden
+      className="size-6 shrink-0 fill-none stroke-current md:size-5"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={ICON_PATHS[name]} />
+    </svg>
+  );
+}
+
+/**
+ * The one navigation of the app: a bottom tab bar on phones (under the thumb),
+ * a left sidebar from `md` up. Rendered once so each section is one link.
+ */
+export function AppNav() {
+  const pathname = usePathname();
+  return (
+    <nav
+      aria-label="Разделы"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-neutral-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:inset-y-0 md:left-0 md:right-auto md:w-56 md:border-t-0 md:border-r md:bg-white md:pb-0"
+    >
+      <Link href="/" className="hidden px-5 pt-6 pb-4 text-lg font-semibold md:block">
+        Recall
+      </Link>
+      <ul className="grid grid-cols-4 md:flex md:flex-col md:gap-1 md:px-3">
+        {NAV.map((item) => {
+          const active = isActive(pathname, item.href);
+          return (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={`flex flex-col items-center gap-0.5 py-2 text-[11px] md:flex-row md:gap-3 md:rounded-lg md:px-3 md:py-2 md:text-sm ${
+                  active
+                    ? "font-semibold text-neutral-900 md:bg-neutral-100"
+                    : "text-neutral-500 hover:text-neutral-900 md:hover:bg-neutral-50"
+                }`}
+              >
+                <Icon name={item.icon} />
+                {item.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

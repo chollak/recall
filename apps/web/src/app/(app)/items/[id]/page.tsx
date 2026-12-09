@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   displayTitle,
   domainOf,
+  KIND_DOT,
   KIND_LABEL,
   PARA_LABEL,
   statusLabel,
@@ -38,7 +39,12 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
         ← Лента
       </a>
       <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
-        <span>{item.kind ? KIND_LABEL[item.kind] : TYPE_LABEL[item.type]}</span>
+        <span className="flex items-center gap-1.5">
+          {item.kind && (
+            <span aria-hidden className={`size-2 rounded-full ${KIND_DOT[item.kind]}`} />
+          )}
+          {item.kind ? KIND_LABEL[item.kind] : TYPE_LABEL[item.type]}
+        </span>
         <span aria-hidden>·</span>
         <a href={`/?folder=${item.para}`} className="hover:underline">
           {PARA_LABEL[item.para]}

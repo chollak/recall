@@ -2,6 +2,7 @@ import type { Item } from "@recall/db";
 import {
   displayTitle,
   domainOf,
+  KIND_DOT,
   KIND_LABEL,
   PARA_LABEL,
   statusLabel,
@@ -28,7 +29,12 @@ export function ItemCard({
   return (
     <li className="rounded-xl border border-neutral-200 bg-white p-4 [overflow-wrap:anywhere]">
       <div className="flex items-center gap-2 text-xs text-neutral-500">
-        <span>{item.kind ? KIND_LABEL[item.kind] : TYPE_LABEL[item.type]}</span>
+        <span className="flex items-center gap-1.5">
+          {item.kind && (
+            <span aria-hidden className={`size-2 rounded-full ${KIND_DOT[item.kind]}`} />
+          )}
+          {item.kind ? KIND_LABEL[item.kind] : TYPE_LABEL[item.type]}
+        </span>
         {item.status === "ready" && (
           <>
             <span aria-hidden>·</span>
