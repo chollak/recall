@@ -1,6 +1,7 @@
 import { findIntroPath, listItemsForPerson, listPeople } from "@recall/db";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
+import { connect, merge, toggleKnown } from "./actions";
 
 export const metadata = { title: "Люди · Recall" };
 
@@ -81,8 +82,69 @@ export default async function PeoplePage() {
               Упоминается: {mentions.map((m) => m.title ?? "запись").join(" · ")}
             </p>
           )}
+          <details className="mt-3 text-sm">
+            <summary className="cursor-pointer text-neutral-500">Изменить</summary>
+            <div className="mt-2 flex flex-col gap-2">
+              <form action={toggleKnown}>
+                <input type="hidden" name="personId" value={person.id} />
+                <input type="hidden" name="known" value={String(!person.knownDirectly)} />
+                <button type="submit" className={button}>
+                  {person.knownDirectly ? "Знаю только через других" : "Знаю лично"}
+                </button>
+              </form>
+              {everyone.length > 1 && (
+                <>
+                  <form action={connect} className="flex flex-wrap items-center gap-2">
+                    <input type="hidden" name="personId" value={person.id} />
+                    <span>Знаком с</span>
+                    <OtherPeople everyone={everyone} self={person.id} />
+                    <input
+                      name="relation"
+                      maxLength={100}
+                      placeholder="кем приходятся (коллеги, друзья…)"
+                      className="min-w-0 flex-1 rounded-md border border-neutral-300 px-2 py-1"
+                    />
+                    <button type="submit" className={button}>
+                      Связать
+                    </button>
+                  </form>
+                  <form action={merge} className="flex flex-wrap items-center gap-2">
+                    <input type="hidden" name="personId" value={person.id} />
+                    <span>Это тот же человек, что</span>
+                    <OtherPeople everyone={everyone} self={person.id} />
+                    <button type="submit" className={button}>
+                      Объединить
+                    </button>
+                  </form>
+                </>
+              )}
+            </div>
+          </details>
         </li>
       ))}
     </ul>
+  );
+}
+
+const button =
+  "rounded-md border border-neutral-300 px-2 py-1 text-neutral-700 hover:bg-neutral-100";
+
+function OtherPeople({
+  everyone,
+  self,
+}: {
+  everyone: { id: string; name: string }[];
+  self: string;
+}) {
+  return (
+    <select name="otherId" required className="rounded-md border border-neutral-300 px-2 py-1">
+      {everyone
+        .filter((p) => p.id !== self)
+        .map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+    </select>
   );
 }
