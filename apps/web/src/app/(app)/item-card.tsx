@@ -7,6 +7,7 @@ import {
   statusLabel,
   TYPE_LABEL,
 } from "@/server/item-view";
+import { removeItem, retryItem } from "./item-actions";
 
 export function ItemCard({
   item,
@@ -25,7 +26,7 @@ export function ItemCard({
   const status = statusLabel(item);
   const title = displayTitle(item);
   return (
-    <li className="rounded-xl border border-neutral-200 bg-white p-4">
+    <li className="rounded-xl border border-neutral-200 bg-white p-4 [overflow-wrap:anywhere]">
       <div className="flex items-center gap-2 text-xs text-neutral-500">
         <span>{item.kind ? KIND_LABEL[item.kind] : TYPE_LABEL[item.type]}</span>
         {item.status === "ready" && (
@@ -81,6 +82,25 @@ export function ItemCard({
           </span>
         )}
       </p>
+      <div className="mt-2 flex gap-3 text-xs text-neutral-500">
+        {item.status === "failed" && (
+          <form action={retryItem}>
+            <input type="hidden" name="itemId" value={item.id} />
+            <button type="submit" className="underline hover:text-black">
+              Повторить
+            </button>
+          </form>
+        )}
+        <details>
+          <summary className="cursor-pointer hover:text-black">Удалить</summary>
+          <form action={removeItem} className="mt-1">
+            <input type="hidden" name="itemId" value={item.id} />
+            <button type="submit" className="text-red-600 underline">
+              Да, удалить запись
+            </button>
+          </form>
+        </details>
+      </div>
     </li>
   );
 }

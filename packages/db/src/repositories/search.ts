@@ -9,13 +9,18 @@ export interface ChunkHit {
   text: string;
 }
 
+export interface VectorHit extends ChunkHit {
+  /** Cosine similarity to the query, 1 = same direction. */
+  similarity: number;
+}
+
 /** Best chunk per item by cosine distance to the query vector, closest first. */
 export async function searchChunksByVector(
   db: Database,
   userId: string,
   embedding: number[],
   limit = 30,
-): Promise<ChunkHit[]> {
+): Promise<VectorHit[]> {
   const distance = cosineDistance(chunks.embedding, embedding);
   const rows = await db
     .selectDistinctOn([chunks.itemId], {
@@ -31,7 +36,12 @@ export async function searchChunksByVector(
   return rows
     .sort((a, b) => Number(a.distance) - Number(b.distance))
     .slice(0, limit)
-    .map(({ itemId, chunkId, text }) => ({ itemId, chunkId, text }));
+    .map(({ itemId, chunkId, text, distance }) => ({
+      itemId,
+      chunkId,
+      text,
+      similarity: 1 - Number(distance),
+    }));
 }
 
 /**
