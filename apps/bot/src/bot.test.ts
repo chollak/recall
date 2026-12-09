@@ -38,6 +38,8 @@ const ask = vi.fn(async (_userId: string, _question: string) => ({
 }));
 let updateId = 0;
 let messageId = 0;
+/** Ids of messages the bot "sends", unique across tests. */
+let sentId = 0;
 
 function update(message: Partial<Message>): Update {
   updateId += 1;
@@ -71,7 +73,9 @@ beforeAll(async () => {
   // Intercept every Bot API call: nothing leaves the process.
   bot.api.config.use(async (_prev, method, payload) => {
     sent.push({ method, payload: payload as Record<string, unknown> });
-    return { ok: true, result: true } as never;
+    sentId += 1;
+    const result = method === "sendMessage" ? { message_id: 5000 + sentId } : true;
+    return { ok: true, result } as never;
   });
 }, 30_000);
 
@@ -127,6 +131,52 @@ describe("bot", () => {
     await bot.handleUpdate(u);
     expect(onItemSaved).toHaveBeenCalledOnce();
     expect(replies()).toEqual([expect.stringMatching(/Заметка/), TEXT.duplicate]);
+  });
+
+  it("adds a reply to the record and re-queues it, by own message or the bot's reply", async () => {
+    const original = update({ text: "Состав команды: Азиз, Бобур" });
+    await bot.handleUpdate(original);
+    const savedReply = 5000 + sentId;
+    const originalId = original.message?.message_id ?? 0;
+    await bot.handleUpdate(
+      update({
+        text: "Команда называется Credits",
+        reply_to_message: { message_id: savedReply } as NonNullable<Message["reply_to_message"]>,
+      }),
+    );
+    await bot.handleUpdate(
+      update({
+        text: "Тимлид Азиз",
+        reply_to_message: { message_id: originalId } as NonNullable<Message["reply_to_message"]>,
+      }),
+    );
+    const [item] = await listItems(handle.db, (await me()).id, { limit: 1 });
+    expect(item?.rawText).toBe(
+      "Состав команды: Азиз, Бобур\n\nКоманда называется Credits\n\nТимлид Азиз",
+    );
+    expect(item?.status).toBe("new");
+    expect(onItemSaved).toHaveBeenCalledTimes(3);
+    expect(replies().slice(1)).toEqual([
+      TEXT.amended("без названия"),
+      TEXT.amended("без названия"),
+    ]);
+  });
+
+  it("replaces the text when a saved message is edited", async () => {
+    const original = update({ text: "встреча в пятницу" });
+    await bot.handleUpdate(original);
+    updateId += 1;
+    await bot.handleUpdate({
+      update_id: updateId,
+      edited_message: {
+        ...(original.message as Message),
+        text: "встреча в субботу",
+        edit_date: 1,
+      } as Update["edited_message"] & {},
+    });
+    const [item] = await listItems(handle.db, (await me()).id, { limit: 1 });
+    expect(item?.rawText).toBe("встреча в субботу");
+    expect(replies().at(-1)).toBe(TEXT.edited("без названия"));
   });
 
   it("explains what it can't save yet", async () => {

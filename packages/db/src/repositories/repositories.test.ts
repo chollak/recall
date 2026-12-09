@@ -3,11 +3,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { schema } from "../index";
 import { createTestDb, type TestDb } from "../testing/test-db";
 import {
+  amendItem,
   countItemsByPara,
   createItem,
+  findItemByTelegramMessage,
   getItem,
   listItems,
   saveTelegramItem,
+  setBotReplyId,
   setItemStatus,
 } from "./items";
 import { upsertTelegramUser } from "./users";
@@ -146,5 +149,25 @@ describe("items", () => {
     const foreign = await saveTelegramItem(handle.db, other.id, input);
     expect(foreign.created).toBe(true);
     expect(foreign.item.id).not.toBe(first.item.id);
+  });
+});
+
+describe("amending items", () => {
+  it("finds an item by its message or the bot's reply and queues it again", async () => {
+    const user = await upsertTelegramUser(handle.db, { telegramId: 8 });
+    const stranger = await upsertTelegramUser(handle.db, { telegramId: 9 });
+    const { item } = await saveTelegramItem(handle.db, user.id, {
+      type: "note",
+      rawText: "Состав команды",
+      telegramMessageId: 10,
+    });
+    await setItemStatus(handle.db, item.id, "ready");
+    await setBotReplyId(handle.db, user.id, item.id, 11);
+    expect((await findItemByTelegramMessage(handle.db, user.id, 10))?.id).toBe(item.id);
+    expect((await findItemByTelegramMessage(handle.db, user.id, 11))?.id).toBe(item.id);
+    expect(await findItemByTelegramMessage(handle.db, stranger.id, 11)).toBeUndefined();
+    expect(await amendItem(handle.db, stranger.id, item.id, "x")).toBeUndefined();
+    const amended = await amendItem(handle.db, user.id, item.id, "Состав команды\n\nCredits");
+    expect(amended).toMatchObject({ status: "new", rawText: "Состав команды\n\nCredits" });
   });
 });

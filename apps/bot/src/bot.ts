@@ -1,9 +1,12 @@
 import type { ChatAnswer } from "@recall/core/chat";
 import {
+  amendItem,
   confirmLoginRequest,
   type Database,
+  findItemByTelegramMessage,
   type Item,
   saveTelegramItem,
+  setBotReplyId,
   upsertTelegramUser,
 } from "@recall/db";
 import { type Logger, runWithContext, withContextFields, withSpan } from "@recall/observability";
@@ -31,7 +34,11 @@ export const TEXT = {
   unsupported: "Пока я умею сохранять текст, ссылки, голосовые и посты из каналов.",
   failed: "Не получилось сохранить, попробуйте ещё раз через минуту.",
   duplicate: "Это сообщение уже сохранено.",
+  amended: (title: string) => `Дополнил запись «${title}». Разберу её заново.`,
+  edited: (title: string) => `Обновил запись «${title}». Разберу её заново.`,
 } as const;
+
+const titleOf = (item: Item) => item.title ?? "без названия";
 
 const SAVED: Record<Capture["type"], string> = {
   link: "Ссылка сохранена. Скоро добавлю краткое содержание и теги.",
@@ -131,6 +138,24 @@ export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): 
   dm.on("message", async (ctx) => {
     const user = await currentUser(ctx, db);
     await withContextFields({ userId: user.id }, async () => {
+      // A text reply to a saved message (or to the bot's "saved") adds to that record.
+      const replyTo = ctx.message.reply_to_message?.message_id;
+      const addition = ctx.message.text?.trim();
+      const target =
+        replyTo && addition ? await findItemByTelegramMessage(db, user.id, replyTo) : undefined;
+      if (target && addition) {
+        const base = target.rawText ?? target.sourceUrl ?? target.title ?? "";
+        const item = await amendItem(db, user.id, target.id, `${base}\n\n${addition}`.trim());
+        if (!item) return;
+        await withContextFields({ itemId: item.id }, async () => {
+          logger.info({ added_chars: addition.length }, "item amended");
+          await deps.onItemSaved?.(item);
+          await ctx.reply(TEXT.amended(titleOf(target)), {
+            reply_parameters: { message_id: ctx.message.message_id },
+          });
+        });
+        return;
+      }
       const capture = classifyMessage(ctx.message);
       if (!capture) {
         await ctx.reply(TEXT.unsupported);
@@ -143,8 +168,31 @@ export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): 
       await withContextFields({ itemId: item.id }, async () => {
         logger.info({ type: item.type, created }, "item captured");
         if (created) await deps.onItemSaved?.(item);
-        await ctx.reply(created ? SAVED[capture.type] : TEXT.duplicate, {
+        const sentReply = await ctx.reply(created ? SAVED[capture.type] : TEXT.duplicate, {
           reply_parameters: { message_id: ctx.message.message_id },
+        });
+        if (created) await setBotReplyId(db, user.id, item.id, sentReply.message_id);
+      });
+    });
+  });
+
+  // Editing a saved text message in Telegram replaces the record's text.
+  dm.on("edited_message:text", async (ctx) => {
+    const user = await currentUser(ctx, db);
+    await withContextFields({ userId: user.id }, async () => {
+      const message = ctx.editedMessage;
+      const target = await findItemByTelegramMessage(db, user.id, message.message_id);
+      if (!target) return;
+      const capture = classifyMessage(message);
+      const text =
+        capture && "rawText" in capture && capture.rawText ? capture.rawText : message.text;
+      const item = await amendItem(db, user.id, target.id, text);
+      if (!item) return;
+      await withContextFields({ itemId: item.id }, async () => {
+        logger.info({ chars: text.length }, "item edited");
+        await deps.onItemSaved?.(item);
+        await ctx.reply(TEXT.edited(titleOf(target)), {
+          reply_parameters: { message_id: message.message_id },
         });
       });
     });
