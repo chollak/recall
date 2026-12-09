@@ -1,12 +1,23 @@
 import { claimDueReminders, type Database, releaseReminder } from "@recall/db";
 import type { Logger } from "@recall/observability";
-import type { SendMessage } from "./telegram-send";
+import type { InlineButtons, SendMessage } from "./telegram-send";
 
 const PREVIEW_CHARS = 600;
 
 export function reminderText(r: { title: string | null; text: string | null }): string {
   const body = r.text && r.text !== r.title ? `\n\n${r.text.slice(0, PREVIEW_CHARS)}` : "";
   return `⏰ Напоминание: ${r.title ?? "запись"}${body}`;
+}
+
+/** Done / later buttons; the bot handles `rem:<action>:<reminder id>`. */
+export function reminderButtons(reminderId: string): InlineButtons {
+  return [
+    [
+      { text: "✅ Готово", data: `rem:done:${reminderId}` },
+      { text: "Через час", data: `rem:hour:${reminderId}` },
+      { text: "Завтра", data: `rem:day:${reminderId}` },
+    ],
+  ];
 }
 
 /** "11 дек., 09:00" in the user's zone, for the "I'll remind you" confirmation. */
@@ -29,7 +40,11 @@ export async function deliverDueReminders(
   for (const reminder of await claimDueReminders(deps.db, now)) {
     if (reminder.telegramId === null) continue; // web-only user: nothing to send to yet
     try {
-      await deps.sendMessage(reminder.telegramId, reminderText(reminder));
+      await deps.sendMessage(
+        reminder.telegramId,
+        reminderText(reminder),
+        reminderButtons(reminder.reminderId),
+      );
       sent += 1;
     } catch (err) {
       deps.logger.warn(

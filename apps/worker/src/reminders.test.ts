@@ -36,6 +36,13 @@ describe("reminders", () => {
     expect(sendMessage).toHaveBeenCalledWith(
       42,
       "⏰ Напоминание: Написать Азизу\n\nПопросить познакомить с Дилшод.",
+      [
+        [
+          { text: "✅ Готово", data: expect.stringMatching(/^rem:done:[0-9a-f-]{36}$/) },
+          { text: "Через час", data: expect.stringMatching(/^rem:hour:/) },
+          { text: "Завтра", data: expect.stringMatching(/^rem:day:/) },
+        ],
+      ],
     );
     expect(await deliverDueReminders({ db: handle.db, sendMessage, logger }, now)).toBe(0);
   });

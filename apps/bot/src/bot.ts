@@ -1,12 +1,14 @@
 import type { ChatAnswer } from "@recall/core/chat";
 import {
   amendItem,
+  closeReminder,
   confirmLoginRequest,
   type Database,
   findItemByTelegramMessage,
   type Item,
   saveTelegramItem,
   setBotReplyId,
+  snoozeReminder,
   upsertTelegramUser,
 } from "@recall/db";
 import { type Logger, runWithContext, withContextFields, withSpan } from "@recall/observability";
@@ -36,6 +38,10 @@ export const TEXT = {
   duplicate: "Это сообщение уже сохранено.",
   amended: (title: string) => `Дополнил запись «${title}». Разберу её заново.`,
   edited: (title: string) => `Обновил запись «${title}». Разберу её заново.`,
+  reminderDone: "✅ Готово",
+  reminderHour: "⏰ Напомню через час",
+  reminderDay: "📅 Напомню завтра в это же время",
+  reminderGone: "Это напоминание уже закрыто.",
 } as const;
 
 const titleOf = (item: Item) => item.title ?? "без названия";
@@ -48,6 +54,10 @@ const SAVED: Record<Capture["type"], string> = {
 };
 
 const LOGIN_PREFIX = "login_";
+
+/** Callback data of the buttons under a delivered reminder (sent by the worker). */
+const REMINDER_ACTION = /^rem:(done|hour|day):([0-9a-f-]{36})$/;
+const SNOOZE_MS = { hour: 3_600_000, day: 86_400_000 } as const;
 
 /** Plain text (no parse mode), so nothing in titles or answers needs escaping. */
 export function formatAnswer({ answer, citations }: ChatAnswer): string {
@@ -182,6 +192,35 @@ export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): 
         await queue(item);
       });
     });
+  });
+
+  // Buttons under a delivered reminder: done, in an hour, tomorrow.
+  dm.callbackQuery(REMINDER_ACTION, async (ctx) => {
+    const user = await currentUser(ctx, db);
+    const [, action, reminderId] = ctx.match;
+    if (!action || !reminderId) return;
+    const ok =
+      action === "done"
+        ? await closeReminder(db, user.id, reminderId, "done")
+        : await snoozeReminder(
+            db,
+            user.id,
+            reminderId,
+            new Date(Date.now() + SNOOZE_MS[action === "hour" ? "hour" : "day"]),
+          );
+    logger.info({ userId: user.id, reminderId, action, ok }, "reminder button");
+    const note = !ok
+      ? TEXT.reminderGone
+      : action === "done"
+        ? TEXT.reminderDone
+        : action === "hour"
+          ? TEXT.reminderHour
+          : TEXT.reminderDay;
+    await ctx.answerCallbackQuery({ text: note });
+    const message = ctx.callbackQuery.message;
+    const original = message && "text" in message ? message.text : undefined;
+    // Without reply_markup the edit also removes the buttons, so they can't be pressed twice.
+    if (original) await ctx.editMessageText(`${original}\n\n${note}`);
   });
 
   // Editing a saved text message in Telegram replaces the record's text.

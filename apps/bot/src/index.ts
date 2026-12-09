@@ -70,7 +70,7 @@ if (env.BOT_WEBHOOK_URL && env.TELEGRAM_WEBHOOK_SECRET) {
   await bot.init();
   await bot.api.setWebhook(env.BOT_WEBHOOK_URL, {
     secret_token: env.TELEGRAM_WEBHOOK_SECRET,
-    allowed_updates: ["message", "edited_message"],
+    allowed_updates: ["message", "edited_message", "callback_query"],
   });
   server.listen(env.BOT_PORT, () =>
     logger.info({ port: env.BOT_PORT, path: webhookPath }, "bot webhook listening"),
@@ -85,7 +85,7 @@ if (env.BOT_WEBHOOK_URL && env.TELEGRAM_WEBHOOK_SECRET) {
     process.exit(1);
   }
   void bot.start({
-    allowed_updates: ["message", "edited_message"],
+    allowed_updates: ["message", "edited_message", "callback_query"],
     onStart: (me) => logger.info({ username: me.username }, "bot polling"),
   });
 }
