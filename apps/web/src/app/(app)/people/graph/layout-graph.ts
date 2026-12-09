@@ -31,7 +31,7 @@ export function layoutGraph(
   const links = edges
     .map((e) => [index.get(e.from), index.get(e.to)] as const)
     .filter((l): l is readonly [number, number] => l[0] !== undefined && l[1] !== undefined);
-  const ideal = 90;
+  const ideal = 120;
   const dx = new Float64Array(n);
   const dy = new Float64Array(n);
   for (let step = 0; step < iterations; step++) {
@@ -78,4 +78,96 @@ export function layoutGraph(
     }
   }
   return new Map(ids.map((id, i) => [id, { x: xs[i] ?? 0, y: ys[i] ?? 0 }]));
+}
+
+export interface SceneInput<G extends string = string> {
+  nodes: { id: string; name: string; group: G; caption: string | null }[];
+  edges: { from: string; to: string; label: string | null }[];
+  centreId: string | null;
+}
+export interface SceneNode {
+  id: string;
+  x: number;
+  y: number;
+  /** Null for people with ties; else the cluster they sit in. */
+  cluster: string | null;
+}
+export interface SceneCluster<G extends string = string> {
+  id: string;
+  group: G;
+  count: number;
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** Spacing between dots inside a cluster. */
+export const CLUSTER_STEP = 10;
+
+/**
+ * Lays the people out for the graph screen. People with ties (to each other, or a relation to the
+ * user) go through the force layout around the user. Everyone else would only be a spoke from the
+ * user, so they are packed into one disc per group and placed in a ring outside.
+ */
+export function buildScene<G extends string>(
+  input: SceneInput<G>,
+): {
+  nodes: SceneNode[];
+  clusters: SceneCluster<G>[];
+  edges: SceneInput["edges"];
+} {
+  const { centreId } = input;
+  const tied = new Set<string>();
+  for (const e of input.edges) {
+    const touchesCentre = e.from === centreId || e.to === centreId;
+    if (touchesCentre && !e.label) continue;
+    tied.add(e.from);
+    tied.add(e.to);
+  }
+  if (centreId) tied.add(centreId);
+  const edges = input.edges.filter((e) => tied.has(e.from) && tied.has(e.to));
+  const core = input.nodes.filter((n) => tied.has(n.id));
+  const pos = layoutGraph(
+    core.map((n) => n.id),
+    edges,
+    centreId,
+  );
+  const nodes: SceneNode[] = core.map((n) => ({
+    id: n.id,
+    cluster: null,
+    ...(pos.get(n.id) ?? { x: 0, y: 0 }),
+  }));
+
+  const loose = new Map<G, string[]>();
+  for (const n of input.nodes) {
+    if (tied.has(n.id)) continue;
+    const list = loose.get(n.group) ?? [];
+    list.push(n.id);
+    loose.set(n.group, list);
+  }
+  let reach = 0;
+  for (const n of nodes) reach = Math.max(reach, Math.hypot(n.x, n.y));
+  const groups = [...loose.entries()].sort((a, b) => b[1].length - a[1].length);
+  const clusters: SceneCluster<G>[] = [];
+  groups.forEach(([group, ids], k) => {
+    const r = CLUSTER_STEP * Math.sqrt(ids.length) + 18;
+    // One cluster sits below the core; several share a ring around it.
+    const angle = Math.PI / 2 + (2 * Math.PI * k) / groups.length;
+    const dist =
+      (core.length > 1 ? reach + 70 : 0) + (core.length > 1 || groups.length > 1 ? r + 20 : 0);
+    const cx = dist * Math.cos(angle);
+    const cy = dist * Math.sin(angle);
+    clusters.push({ id: `cluster:${group}`, group, count: ids.length, x: cx, y: cy, r });
+    ids.forEach((id, i) => {
+      const a = i * 2.399963;
+      const d = CLUSTER_STEP * 0.9 * Math.sqrt(i + 0.5);
+      nodes.push({
+        id,
+        cluster: `cluster:${group}`,
+        x: cx + d * Math.cos(a),
+        y: cy + d * Math.sin(a),
+      });
+    });
+  });
+  return { nodes, clusters, edges };
 }

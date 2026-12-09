@@ -1,9 +1,10 @@
 import { buildFamilyTree, type TreePerson } from "@recall/core/people-view";
-import { loadPeopleGraph } from "@recall/db";
+import { DEMO_FAMILY_TAG, loadPeopleGraph } from "@recall/db";
 import Link from "next/link";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
 import { PeopleTabs } from "../people-tabs";
+import { addDemoFamily, dropDemoFamily } from "./actions";
 
 export const metadata = { title: "Семейное дерево · Recall" };
 
@@ -23,9 +24,33 @@ export default async function FamilyTreePage() {
   const user = await requireUser();
   const graph = await loadPeopleGraph(getDb().db, user.id);
   const { rows, family } = buildFamilyTree(graph);
+  const hasDemo = graph.nodes.some((n) => n.tags.includes(DEMO_FAMILY_TAG));
   return (
     <div className="flex flex-col gap-4">
       <PeopleTabs current="tree" />
+      {hasDemo ? (
+        <form
+          action={dropDemoFamily}
+          className="flex items-center justify-between gap-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          <span>Это пример семьи с пометкой «демо». Ваши контакты не тронуты.</span>
+          <button
+            type="submit"
+            className="shrink-0 rounded-xl border border-amber-300 px-3 py-2 active:scale-[0.98]"
+          >
+            Убрать пример
+          </button>
+        </form>
+      ) : (
+        <form action={addDemoFamily} className="flex justify-end">
+          <button
+            type="submit"
+            className="rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm active:scale-[0.98]"
+          >
+            Показать пример семьи
+          </button>
+        </form>
+      )}
       {rows.length === 0 && family.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-neutral-300 p-6 text-neutral-600">
           <p className="font-medium text-neutral-900">Дерево пока пустое</p>
