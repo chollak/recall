@@ -2,7 +2,7 @@ import { FakeAiProvider } from "@recall/ai";
 import { completeItem, createItem, replaceChunks, upsertTelegramUser } from "@recall/db";
 import { createTestDb, type TestDb } from "@recall/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { reciprocalRankFusion, searchItems } from "./search";
+import { reciprocalRankFusion, relevantVectorHits, searchItems } from "./search";
 
 describe("reciprocalRankFusion", () => {
   it("rewards items that rank well in both lists", () => {
@@ -11,6 +11,30 @@ describe("reciprocalRankFusion", () => {
       ["b", "d"],
     ]);
     expect(fused.map((f) => f.id)).toEqual(["b", "a", "d", "c"]);
+  });
+});
+
+describe("relevantVectorHits", () => {
+  const hit = (itemId: string, similarity: number) => ({
+    itemId,
+    chunkId: itemId,
+    text: "",
+    similarity,
+  });
+
+  it("drops far and weak neighbours, keeps close ones", () => {
+    const kept = relevantVectorHits([
+      hit("a", 0.62),
+      hit("b", 0.55),
+      hit("c", 0.45),
+      hit("d", 0.2),
+    ]);
+    expect(kept.map((h) => h.itemId)).toEqual(["a", "b"]);
+  });
+
+  it("returns nothing when even the best is unrelated", () => {
+    expect(relevantVectorHits([hit("a", 0.22), hit("b", 0.18)])).toEqual([]);
+    expect(relevantVectorHits([])).toEqual([]);
   });
 });
 
