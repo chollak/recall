@@ -1,7 +1,7 @@
 /** Sections of the app, in the order the navigation shows them. */
 export const NAV = [
   { href: "/", label: "Сегодня", icon: "today" },
-  { href: "/inbox", label: "Входящие", icon: "inbox" },
+  { href: "/ideas", label: "Идеи", icon: "ideas" },
   { href: "/search", label: "Спросить", icon: "search" },
   { href: "/people", label: "Люди", icon: "people" },
   { href: "/library", label: "Библиотека", icon: "library" },
@@ -10,7 +10,10 @@ export const NAV = [
 export type NavIcon = (typeof NAV)[number]["icon"];
 
 /** Paths that belong to a section without starting with its href (record pages live in the library). */
-const ALSO: Record<string, readonly string[]> = { "/library": ["/items"], "/search": ["/chat"] };
+const ALSO: Record<string, readonly string[]> = {
+  "/library": ["/items", "/inbox"],
+  "/search": ["/chat"],
+};
 
 /** Whether the section at `href` should be highlighted for the current `pathname`. */
 export function isActive(pathname: string, href: string): boolean {

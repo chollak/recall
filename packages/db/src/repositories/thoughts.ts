@@ -182,7 +182,12 @@ export async function getThought(
 export async function listThoughts(
   db: Database,
   userId: string,
-  options: { status?: ThoughtStatus; limit?: number; query?: string; itemId?: string } = {},
+  options: {
+    status?: ThoughtStatus | undefined;
+    limit?: number | undefined;
+    query?: string | undefined;
+    itemId?: string | undefined;
+  } = {},
 ): Promise<ThoughtView[]> {
   const { status, limit = 50, query, itemId } = options;
   const like = query?.trim() ? `%${query.trim().replace(/[%_\\]/g, "\\$&")}%` : undefined;

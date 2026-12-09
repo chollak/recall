@@ -7,7 +7,7 @@ test("anonymous visitor is sent to login, can sign in and out", async ({ page })
 
   await page.getByRole("link", { name: /dev-пользователь/ }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByText("Здесь появятся ваши записи")).toBeVisible();
+  await expect(page.getByText("Добро пожаловать в Recall")).toBeVisible();
 
   await page.getByRole("link", { name: "Люди" }).click();
   await expect(page.getByRole("heading", { name: "Люди" })).toBeVisible();

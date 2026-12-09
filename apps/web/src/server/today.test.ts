@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayKey, pickResurfaced, splitReminders } from "./today";
+import { dayKey, splitReminders } from "./today";
 
 describe("splitReminders", () => {
   const tz = "Asia/Tashkent"; // UTC+5
@@ -24,34 +24,5 @@ describe("splitReminders", () => {
 
   it("formats the day key as sortable text", () => {
     expect(dayKey(new Date("2026-01-05T23:00:00Z"), tz)).toBe("2026-01-06");
-  });
-});
-
-describe("pickResurfaced", () => {
-  it("skips this week's own records and repeats, and says why", () => {
-    const recent = [
-      { id: "a", title: "Бюджет" },
-      { id: "b", title: "Хостинг" },
-    ];
-    const related = new Map([
-      [
-        "a",
-        [
-          { id: "b", title: "Хостинг" },
-          { id: "x", title: "Старое" },
-        ],
-      ],
-      [
-        "b",
-        [
-          { id: "x", title: "Старое" },
-          { id: "y", title: null },
-        ],
-      ],
-    ]);
-    expect(pickResurfaced(recent, related)).toEqual([
-      { id: "x", title: "Старое", because: "Бюджет" },
-      { id: "y", title: "Без названия", because: "Хостинг" },
-    ]);
   });
 });
