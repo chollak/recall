@@ -1,104 +1,79 @@
-import {
-  countItemsByPara,
-  listItems,
-  listTagsForItems,
-  listUpcomingReminders,
-  schema,
-} from "@recall/db";
-import { z } from "zod";
-import { KIND_LABEL, PARA_LABEL } from "@/server/item-view";
+import { countItemsByPara, listItems, listRelatedItems, listUpcomingReminders } from "@recall/db";
+import { displayTitle, KIND_DOT, KIND_LABEL, TYPE_LABEL } from "@/server/item-view";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
-import { ItemCard } from "./item-card";
+import { pickResurfaced, splitReminders } from "@/server/today";
 import { updateReminder } from "./reminder-actions";
 
-const reminderButton = "rounded border border-amber-300 bg-white/60 px-1.5 py-0.5 hover:bg-white";
+export const metadata = { title: "Сегодня · Recall" };
 
-const filterSchema = z.object({
-  folder: z.enum(schema.paraEnum.enumValues).optional().catch(undefined),
-  kind: z.enum(schema.itemKindEnum.enumValues).optional().catch(undefined),
-  /** Feed page cursor: `<createdAt ISO>_<item id>` of the last item shown. */
-  before: z
-    .string()
-    .regex(/^[^_]+_[0-9a-f-]{36}$/)
-    .optional()
-    .catch(undefined),
-});
+const WEEK_MS = 7 * 86_400_000;
 
-type Filter = Omit<z.infer<typeof filterSchema>, "before"> & { before?: string | undefined };
+const button =
+  "rounded-full border border-neutral-300 bg-white px-3 py-1 text-xs text-neutral-700 hover:bg-neutral-100";
 
-const PAGE_SIZE = 50;
-
-function parseCursor(before: string | undefined) {
-  if (!before) return undefined;
-  const [at, id] = before.split("_");
-  const createdAt = new Date(at ?? "");
-  return id && !Number.isNaN(createdAt.getTime()) ? { createdAt, id } : undefined;
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-sm font-medium text-neutral-500">{title}</h2>
+      {children}
+    </section>
+  );
 }
 
-function feedHref(filter: Filter): string {
-  const params = new URLSearchParams();
-  if (filter.folder) params.set("folder", filter.folder);
-  if (filter.kind) params.set("kind", filter.kind);
-  if (filter.before) params.set("before", filter.before);
-  const query = params.toString();
-  return query ? `/?${query}` : "/";
-}
+type Reminder = { id: string; remindAt: Date; itemId: string; title: string | null };
 
-function Chip({
-  href,
-  active,
-  children,
+function ReminderRow({
+  r,
+  timezone,
+  overdue,
 }: {
-  href: string;
-  active: boolean;
-  children: React.ReactNode;
+  r: Reminder;
+  timezone: string;
+  overdue: boolean;
 }) {
   return (
-    <a
-      href={href}
-      className={
-        active
-          ? "rounded-full bg-neutral-900 px-3 py-1 text-white"
-          : "rounded-full bg-neutral-100 px-3 py-1 text-neutral-700 hover:bg-neutral-200"
-      }
-    >
-      {children}
-    </a>
+    <li className="rounded-xl border border-neutral-200 bg-white p-3">
+      <a href={`/items/${r.itemId}`} className="font-medium hover:underline">
+        {r.title ?? "Запись"}
+      </a>
+      <p className={`text-xs ${overdue ? "text-red-600" : "text-neutral-500"}`}>
+        {overdue ? "просрочено · " : ""}
+        {r.remindAt.toLocaleString("ru-RU", {
+          timeZone: timezone,
+          day: "numeric",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        })}
+      </p>
+      <form action={updateReminder} className="mt-2 flex flex-wrap gap-2">
+        <input type="hidden" name="reminderId" value={r.id} />
+        <input type="hidden" name="remindAt" value={r.remindAt.getTime()} />
+        <button type="submit" name="action" value="done" className={button}>
+          Готово
+        </button>
+        <button type="submit" name="action" value="tomorrow" className={button}>
+          +1 день
+        </button>
+        <button type="submit" name="action" value="cancel" className={button}>
+          Отменить
+        </button>
+      </form>
+    </li>
   );
 }
 
-export default async function FeedPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function TodayPage() {
   const user = await requireUser();
   const { db } = getDb();
-  const filter = filterSchema.parse(await searchParams);
-  const items = await listItems(db, user.id, {
-    limit: PAGE_SIZE,
-    para: filter.folder,
-    kind: filter.kind,
-    after: parseCursor(filter.before),
-  });
-  const last = items.at(-1);
-  const nextHref =
-    items.length === PAGE_SIZE && last
-      ? feedHref({
-          folder: filter.folder,
-          kind: filter.kind,
-          before: `${last.createdAt.toISOString()}_${last.id}`,
-        })
-      : null;
-  const counts = await countItemsByPara(db, user.id);
+  const now = new Date();
+  const [counts, reminders, recent] = await Promise.all([
+    countItemsByPara(db, user.id),
+    listUpcomingReminders(db, user.id, 20),
+    listItems(db, user.id, { limit: 5, since: new Date(now.getTime() - WEEK_MS) }),
+  ]);
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
-  const upcoming = await listUpcomingReminders(db, user.id, 5);
-  const tags = await listTagsForItems(
-    db,
-    user.id,
-    items.map((i) => i.id),
-  );
   if (total === 0) {
     return (
       <div className="rounded-xl border border-dashed border-neutral-300 p-8 text-center">
@@ -109,91 +84,111 @@ export default async function FeedPage({
       </div>
     );
   }
+  const { today, later } = splitReminders(reminders, now, user.timezone);
+  const related = new Map(
+    await Promise.all(
+      recent.map(async (i) => [i.id, await listRelatedItems(db, user.id, i.id, 3)] as const),
+    ),
+  );
+  const resurfaced = pickResurfaced(
+    recent.map((i) => ({ id: i.id, title: displayTitle(i) })),
+    related,
+  );
+  const inbox = counts.inbox ?? 0;
+  const heading = now.toLocaleDateString("ru-RU", {
+    timeZone: user.timezone,
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+
   return (
-    <div className="flex flex-col gap-4">
-      {upcoming.length > 0 && (
-        <section className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-          <h2 className="text-sm font-medium text-amber-900">Ближайшие напоминания</h2>
-          <ul className="mt-2 flex flex-col gap-1 text-sm text-amber-900">
-            {upcoming.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span>
-                  {r.remindAt.toLocaleString("ru-RU", {
-                    timeZone: user.timezone,
-                    day: "numeric",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                  {" · "}
-                  <a href={`/items/${r.itemId}`} className="hover:underline">
-                    {r.title ?? "запись"}
-                  </a>
-                </span>
-                <form action={updateReminder} className="flex gap-1 text-xs">
-                  <input type="hidden" name="reminderId" value={r.id} />
-                  <input type="hidden" name="remindAt" value={r.remindAt.getTime()} />
-                  <button type="submit" name="action" value="done" className={reminderButton}>
-                    Готово
-                  </button>
-                  <button type="submit" name="action" value="tomorrow" className={reminderButton}>
-                    +1 день
-                  </button>
-                  <button type="submit" name="action" value="cancel" className={reminderButton}>
-                    Отменить
-                  </button>
-                </form>
+    <div className="flex flex-col gap-6">
+      <h1 className="text-xl font-semibold">
+        Сегодня, <span className="font-normal text-neutral-500">{heading}</span>
+      </h1>
+
+      <Section title="Напоминания">
+        {today.length === 0 ? (
+          <p className="text-sm text-neutral-500">На сегодня ничего. Можно выдохнуть.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {today.map((r) => (
+              <ReminderRow key={r.id} r={r} timezone={user.timezone} overdue={r.remindAt < now} />
+            ))}
+          </ul>
+        )}
+        {later.length > 0 && (
+          <ul className="flex flex-col gap-1 text-sm text-neutral-600">
+            {later.map((r) => (
+              <li key={r.id}>
+                {r.remindAt.toLocaleString("ru-RU", {
+                  timeZone: user.timezone,
+                  weekday: "short",
+                  day: "numeric",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+                {" · "}
+                <a href={`/items/${r.itemId}`} className="hover:underline">
+                  {r.title ?? "Запись"}
+                </a>
               </li>
             ))}
           </ul>
-        </section>
-      )}
-      <nav aria-label="Папки" className="flex flex-wrap gap-2 text-sm">
-        <Chip href={feedHref({ kind: filter.kind })} active={!filter.folder}>
-          Все {total}
-        </Chip>
-        {schema.paraEnum.enumValues.map((para) => (
-          <Chip
-            key={para}
-            href={feedHref({ folder: para, kind: filter.kind })}
-            active={filter.folder === para}
-          >
-            {PARA_LABEL[para]} {counts[para] ?? 0}
-          </Chip>
-        ))}
-      </nav>
-      <nav aria-label="Тип" className="flex flex-wrap gap-2 text-xs">
-        <Chip href={feedHref({ folder: filter.folder })} active={!filter.kind}>
-          Любой тип
-        </Chip>
-        {schema.itemKindEnum.enumValues.map((kind) => (
-          <Chip
-            key={kind}
-            href={feedHref({ folder: filter.folder, kind })}
-            active={filter.kind === kind}
-          >
-            {KIND_LABEL[kind]}
-          </Chip>
-        ))}
-      </nav>
-      {items.length === 0 && <p className="text-sm text-neutral-500">Здесь пока пусто.</p>}
-      <ul className="flex flex-col gap-3">
-        {items.map((item) => (
-          <ItemCard
-            key={item.id}
-            item={item}
-            tags={tags.get(item.id) ?? []}
-            timezone={user.timezone}
-          />
-        ))}
-      </ul>
-      {nextHref && (
+        )}
+      </Section>
+
+      {inbox > 0 && (
         <a
-          href={nextHref}
-          className="self-center rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-100"
+          href="/library?folder=inbox"
+          className="rounded-xl border border-blue-300 bg-blue-50 px-4 py-3 font-medium text-blue-900 hover:bg-blue-100"
         >
-          Показать ещё
+          Во входящих {inbox}: разобрать →
         </a>
+      )}
+
+      {recent.length > 0 && (
+        <Section title="Сохранено за неделю">
+          <ul className="flex flex-col divide-y divide-neutral-100 rounded-xl border border-neutral-200 bg-white">
+            {recent.map((item) => (
+              <li key={item.id} className="flex items-center gap-3 px-3 py-2.5">
+                <span
+                  aria-hidden
+                  className={`size-2 shrink-0 rounded-full ${item.kind ? KIND_DOT[item.kind] : "bg-neutral-300"}`}
+                />
+                <a
+                  href={`/items/${item.id}`}
+                  className="min-w-0 flex-1 truncate text-sm hover:underline"
+                >
+                  {displayTitle(item)}
+                </a>
+                <span className="shrink-0 text-xs text-neutral-400">
+                  {item.kind ? KIND_LABEL[item.kind] : TYPE_LABEL[item.type]}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <a href="/library" className="self-start text-sm text-neutral-500 hover:text-black">
+            Вся библиотека →
+          </a>
+        </Section>
+      )}
+
+      {resurfaced.length > 0 && (
+        <Section title="Вспомнить">
+          <ul className="flex flex-col gap-2">
+            {resurfaced.map((r) => (
+              <li key={r.id} className="rounded-xl border border-neutral-200 bg-white p-3">
+                <a href={`/items/${r.id}`} className="font-medium hover:underline">
+                  {r.title}
+                </a>
+                <p className="text-xs text-neutral-500">похоже на «{r.because}»</p>
+              </li>
+            ))}
+          </ul>
+        </Section>
       )}
     </div>
   );

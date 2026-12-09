@@ -35,8 +35,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
   return (
     <article className="flex flex-col gap-4 [overflow-wrap:anywhere]">
-      <a href="/" className="text-sm text-neutral-500 hover:text-black">
-        ← Лента
+      <a href="/library" className="text-sm text-neutral-500 hover:text-black">
+        ← Библиотека
       </a>
       <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
         <span className="flex items-center gap-1.5">
@@ -46,7 +46,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           {item.kind ? KIND_LABEL[item.kind] : TYPE_LABEL[item.type]}
         </span>
         <span aria-hidden>·</span>
-        <a href={`/?folder=${item.para}`} className="hover:underline">
+        <a href={`/library?folder=${item.para}`} className="hover:underline">
           {PARA_LABEL[item.para]}
         </a>
         <span aria-hidden>·</span>

@@ -38,7 +38,7 @@ export function ItemCard({
         {item.status === "ready" && (
           <>
             <span aria-hidden>·</span>
-            <a href={`/?folder=${item.para}`} className="hover:underline">
+            <a href={`/library?folder=${item.para}`} className="hover:underline">
               {PARA_LABEL[item.para]}
             </a>
           </>

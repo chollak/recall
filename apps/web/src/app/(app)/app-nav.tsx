@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation";
 import { isActive, NAV, type NavIcon } from "./nav";
 
 const ICON_PATHS: Record<NavIcon, string> = {
-  feed: "M4 6h16M4 12h16M4 18h10",
+  today:
+    "M12 3v2m0 14v2M5.6 5.6l1.4 1.4m10 10 1.4 1.4M3 12h2m14 0h2M5.6 18.4 7 17m10-10 1.4-1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  library: "M4 4h5v16H4zM10 4h5v16h-5zM16 5l4 1-3 14-4-1",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zm9 2-4.35-4.35",
   chat: "M4 5h16v11H9l-5 4V5z",
   people:
@@ -41,7 +43,7 @@ export function AppNav() {
       <Link href="/" className="hidden px-5 pt-6 pb-4 text-lg font-semibold md:block">
         Recall
       </Link>
-      <ul className="grid grid-cols-4 md:flex md:flex-col md:gap-1 md:px-3">
+      <ul className="grid grid-cols-5 md:flex md:flex-col md:gap-1 md:px-3">
         {NAV.map((item) => {
           const active = isActive(pathname, item.href);
           return (

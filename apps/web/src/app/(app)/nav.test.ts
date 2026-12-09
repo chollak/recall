@@ -2,10 +2,15 @@ import { describe, expect, it } from "vitest";
 import { isActive, NAV } from "./nav";
 
 describe("isActive", () => {
-  it("highlights the feed on the home page and on record pages only", () => {
+  it("highlights Today on the home page only", () => {
     expect(isActive("/", "/")).toBe(true);
-    expect(isActive("/items/123", "/")).toBe(true);
+    expect(isActive("/items/123", "/")).toBe(false);
     expect(isActive("/people", "/")).toBe(false);
+  });
+
+  it("counts record pages as the library", () => {
+    expect(isActive("/items/123", "/library")).toBe(true);
+    expect(isActive("/library", "/library")).toBe(true);
   });
 
   it("highlights a section on its page and its sub-pages", () => {
