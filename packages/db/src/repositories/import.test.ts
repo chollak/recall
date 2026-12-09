@@ -55,4 +55,24 @@ describe("importItems", () => {
     expect(saved).toHaveLength(3);
     expect(saved.find((i) => i.title === "B")).toMatchObject({ status: "new", createdAt: at });
   });
+
+  it("skips messages already imported, even text-only ones", async () => {
+    const user = await upsertTelegramUser(handle.db, { telegramId: 703 });
+    const at = new Date("2024-02-01T10:00:00Z");
+    const later = new Date("2024-02-01T10:05:00Z");
+    const messages = [
+      { type: "note" as const, sourceUrl: null, rawText: "мысль", title: null, createdAt: at },
+      { type: "note" as const, sourceUrl: null, rawText: "мысль", title: null, createdAt: later },
+      {
+        type: "telegram_post" as const,
+        sourceUrl: null,
+        rawText: "пост",
+        title: "Канал",
+        createdAt: at,
+      },
+      { type: "note" as const, sourceUrl: null, rawText: "мысль", title: null, createdAt: at },
+    ];
+    expect(await importItems(handle.db, user.id, messages)).toEqual({ created: 3, skipped: 1 });
+    expect(await importItems(handle.db, user.id, messages)).toEqual({ created: 0, skipped: 4 });
+  });
 });
