@@ -53,3 +53,20 @@ docker compose -f docker-compose.prod.yml --env-file .env.production ps
 docker compose -f docker-compose.prod.yml --env-file .env.production logs -f worker
 docker compose -f docker-compose.prod.yml --env-file .env.production exec postgres pg_dump -U recall recall > backup.sql
 ```
+
+## Backups
+
+The `backup` service writes `recall-YYYY-MM-DD.dump` (pg_dump custom format) into the
+`recall_backups` volume once a day and on every deploy, keeping 14 days. They live on the
+same server, so they protect against a bad migration or a wrong delete, not against losing
+the VPS: copy one off now and then.
+
+```sh
+c="docker compose -f docker-compose.prod.yml --env-file .env.production"
+$c exec backup ls -lh /backups                                  # list
+$c exec backup cat /backups/recall-2026-12-09.dump > ~/recall.dump   # copy out
+# Restore (stops the apps, replaces the data):
+$c stop web bot worker
+$c exec -T backup pg_restore --clean --if-exists -h postgres -U recall -d recall < ~/recall.dump
+$c start web bot worker
+```

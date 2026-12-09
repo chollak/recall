@@ -62,5 +62,21 @@ services:
     command: ["pnpm", "--filter", "@recall/worker", "start"]
     mem_limit: 384m
 
+  # Daily pg_dump into the `backups` volume (14 days). Restore: see deploy/README.md.
+  backup:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - backups:/backups
+      - ./backup.sh:/backup.sh:ro
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 128m
+
 volumes:
   pgdata:
+  backups:
