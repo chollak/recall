@@ -14,6 +14,8 @@ export const envSchema = z.object({
   OPENAI_API_KEY: z.string().min(1),
   BETTERSTACK_SOURCE_TOKEN: z.string().min(1).optional(),
   BETTERSTACK_INGESTING_HOST: z.string().min(1).optional(),
+  /** Better Stack heartbeat the worker pings after each sweep; an alert fires when it stops. */
+  BETTERSTACK_HEARTBEAT_URL: z.url().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

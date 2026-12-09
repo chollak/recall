@@ -18,6 +18,7 @@ import { createLogger, newRequestId, runWithContext, withSpan } from "@recall/ob
 import { startTracing } from "@recall/observability/tracing";
 import { sendWeeklyDigests } from "./digest";
 import { createFetchPage } from "./fetch-page";
+import { createHeartbeat } from "./heartbeat";
 import { indexItem } from "./index-item";
 import { ALL_TYPES, processItem } from "./process-item";
 import { deliverDueReminders } from "./reminders";
@@ -32,6 +33,7 @@ const env = parseEnv(
     TELEGRAM_BOT_TOKEN: true,
     BETTERSTACK_SOURCE_TOKEN: true,
     BETTERSTACK_INGESTING_HOST: true,
+    BETTERSTACK_HEARTBEAT_URL: true,
   }),
 );
 const logger = createLogger({
@@ -74,12 +76,17 @@ await boss.work<ProcessItemJob>(PROCESS_ITEM_QUEUE, { batchSize: 1 }, async ([jo
   );
 });
 
+const heartbeat = createHeartbeat(env.BETTERSTACK_HEARTBEAT_URL, (err) =>
+  logger.warn({ err }, "heartbeat ping failed"),
+);
+
 /** Re-queues items whose job never made it (e.g. the queue was down when the bot saved them). */
 const SWEEP_MS = 60_000;
 const sweep = setInterval(() => {
   void runWithContext({ requestId: newRequestId() }, async () => {
     try {
       await withSpan("sweep", {}, () => runSweep());
+      await heartbeat();
     } catch (err) {
       logger.error({ err }, "sweep failed");
     }
