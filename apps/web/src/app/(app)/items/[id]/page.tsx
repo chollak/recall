@@ -1,7 +1,13 @@
-import { getItem, listItemTagNames, listPeopleForItem, listRelatedItems } from "@recall/db";
+import {
+  getItem,
+  listItemTagNames,
+  listPeopleForItem,
+  listRelatedItems,
+  listTagsForItems,
+} from "@recall/db";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { displayTitle, domainOf, statusLabel, TYPE_LABEL } from "@/server/item-view";
+import { displayTitle, domainOf, relatedReason, statusLabel, TYPE_LABEL } from "@/server/item-view";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
 import { removeItem, retryItem } from "../../item-actions";
@@ -21,6 +27,11 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
     listRelatedItems(db, user.id, item.id, 5),
     listPeopleForItem(db, user.id, item.id),
   ]);
+  const relatedTags = await listTagsForItems(
+    db,
+    user.id,
+    related.map((r) => r.id),
+  );
   const domain = domainOf(item.sourceUrl);
   const status = statusLabel(item);
   const original = item.rawText?.trim();
@@ -54,6 +65,14 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
         <p className="text-[17px] leading-relaxed text-neutral-600">{item.summary}</p>
       )}
       {item.status === "ready" && <ItemChips item={item} tags={tags} />}
+      {item.status === "ready" && (
+        <a
+          href={`/search?q=${encodeURIComponent(`Что я знаю про «${displayTitle(item).slice(0, 80)}»?`)}&ask=1`}
+          className="self-start text-sm text-blue-700 hover:underline"
+        >
+          ✦ Спросить ИИ, что ещё есть об этом
+        </a>
+      )}
       {item.cleanText && (
         <section>
           <h2 className="mb-1 text-sm font-medium text-neutral-500">Текст</h2>
@@ -90,6 +109,10 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                 <a href={`/items/${r.id}`} className="hover:underline">
                   {r.title ?? "Без названия"}
                 </a>
+                <span className="text-xs text-neutral-500">
+                  {" · "}
+                  {relatedReason(tags, relatedTags.get(r.id) ?? [])}
+                </span>
               </li>
             ))}
           </ul>
