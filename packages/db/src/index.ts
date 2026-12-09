@@ -12,3 +12,5 @@ export * from "./repositories/search";
 export * from "./repositories/users";
 export * as schema from "./schema";
 export { EMBEDDING_DIMENSIONS } from "./schema";
+export { DEMO_TAG } from "./seed/data";
+export { removeDemoData, seedDemoData } from "./seed/seed";
