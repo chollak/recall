@@ -14,11 +14,26 @@ export interface Citation {
   itemId: string;
   title: string;
   url: string | null;
+  /** The start of the passage the answer was built from, to show beside the citation. */
+  quote?: string | undefined;
 }
 
 export interface ChatAnswer {
   answer: string;
   citations: Citation[];
+  /** Sources that were retrieved but not cited: "more on this". */
+  related?: Citation[] | undefined;
+}
+
+const QUOTE_CHARS = 280;
+
+/** First `QUOTE_CHARS` of a snippet, cut at a word, with an ellipsis when shortened. */
+export function quoteOf(snippet: string): string {
+  const text = snippet.replace(/\s+/g, " ").trim();
+  if (text.length <= QUOTE_CHARS) return text;
+  const cut = text.slice(0, QUOTE_CHARS);
+  const space = cut.lastIndexOf(" ");
+  return `${cut.slice(0, space > QUOTE_CHARS / 2 ? space : QUOTE_CHARS)}…`;
 }
 
 export const NOTHING_FOUND = "В вашей базе пока нет ничего об этом.";
@@ -93,11 +108,12 @@ export async function answerQuestion(
   ]);
   if (results.length === 0 && !people) return { answer: NOTHING_FOUND, citations: [] };
 
-  const sources: Citation[] = results.map(({ item }, i) => ({
+  const sources: Citation[] = results.map(({ item, snippet }, i) => ({
     n: i + 1,
     itemId: item.id,
     title: item.title ?? item.sourceUrl ?? "Без названия",
     url: item.sourceUrl,
+    quote: quoteOf(snippet || item.summary || ""),
   }));
   const context = results
     .map(({ item, snippet }, i) =>
@@ -128,5 +144,6 @@ export async function answerQuestion(
   return {
     answer: stripMarkdown(result.answer),
     citations: sources.filter((s) => used.has(s.n)),
+    related: sources.filter((s) => !used.has(s.n)),
   };
 }

@@ -2,7 +2,7 @@
 export const NAV = [
   { href: "/", label: "Сегодня", icon: "today" },
   { href: "/inbox", label: "Входящие", icon: "inbox" },
-  { href: "/search", label: "Поиск", icon: "search" },
+  { href: "/search", label: "Спросить", icon: "search" },
   { href: "/people", label: "Люди", icon: "people" },
   { href: "/library", label: "Библиотека", icon: "library" },
 ] as const;
