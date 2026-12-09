@@ -1,6 +1,7 @@
 export { createDb, type Database, type DbHandle } from "./client";
 export * from "./repositories/account";
 export * from "./repositories/auth";
+export * from "./repositories/briefs";
 export * from "./repositories/curation";
 export * from "./repositories/digests";
 export * from "./repositories/embeddings";
@@ -11,6 +12,7 @@ export * from "./repositories/people";
 export * from "./repositories/processing";
 export * from "./repositories/reminders";
 export * from "./repositories/search";
+export * from "./repositories/thoughts";
 export * from "./repositories/users";
 export * as schema from "./schema";
 export { EMBEDDING_DIMENSIONS } from "./schema";

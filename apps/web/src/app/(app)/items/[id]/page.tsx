@@ -4,6 +4,7 @@ import {
   listPeopleForItem,
   listRelatedItems,
   listTagsForItems,
+  listThoughts,
 } from "@recall/db";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -22,10 +23,11 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   const { db } = getDb();
   const item = await getItem(db, user.id, id.data);
   if (!item) notFound();
-  const [tags, related, people] = await Promise.all([
+  const [tags, related, people, thoughts] = await Promise.all([
     listItemTagNames(db, user.id, item.id),
     listRelatedItems(db, user.id, item.id, 5),
     listPeopleForItem(db, user.id, item.id),
+    listThoughts(db, user.id, { itemId: item.id }),
   ]);
   const relatedTags = await listTagsForItems(
     db,
@@ -72,6 +74,32 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
         >
           ✦ Спросить ИИ, что ещё есть об этом
         </a>
+      )}
+      {thoughts.length > 0 && (
+        <section>
+          <h2 className="mb-2 text-sm font-medium text-neutral-500">Мысли из этой записи</h2>
+          <ul className="flex flex-col gap-2">
+            {thoughts.map((t) => (
+              <li key={t.id}>
+                <a
+                  href={`/ideas/${t.id}`}
+                  className={`block rounded-xl border px-4 py-3 hover:border-neutral-300 ${
+                    t.status === "dismissed"
+                      ? "border-dashed border-neutral-200 text-neutral-400"
+                      : "border-neutral-200 bg-white"
+                  }`}
+                >
+                  <span className="font-medium">💡 {t.title}</span>
+                  {t.status === "proposed" && (
+                    <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">
+                      ждёт решения
+                    </span>
+                  )}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {item.cleanText && (
         <section>

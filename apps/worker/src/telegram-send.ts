@@ -1,6 +1,11 @@
 /** Rows of inline buttons; `data` comes back to the bot as callback data (max 64 bytes). */
 export type InlineButtons = { text: string; data: string }[][];
-export type SendMessage = (chatId: number, text: string, buttons?: InlineButtons) => Promise<void>;
+/** Resolves to the sent message's id when Telegram reports it. */
+export type SendMessage = (
+  chatId: number,
+  text: string,
+  buttons?: InlineButtons,
+) => Promise<number | undefined>;
 export type EditMessage = (chatId: number, messageId: number, text: string) => Promise<void>;
 
 async function callTelegram(
@@ -8,7 +13,7 @@ async function callTelegram(
   method: string,
   payload: Record<string, unknown>,
   fetchImpl: typeof fetch,
-): Promise<void> {
+): Promise<unknown> {
   const response = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -19,15 +24,17 @@ async function callTelegram(
     const body = (await response.json().catch(() => null)) as { description?: string } | null;
     const description = body?.description ?? `http ${response.status}`;
     // Re-processing the same record can produce the same text; Telegram rejects that as an error.
-    if (description.includes("message is not modified")) return;
+    if (description.includes("message is not modified")) return undefined;
     throw new Error(`telegram ${method} failed: ${description}`);
   }
+  const body = (await response.json().catch(() => null)) as { result?: unknown } | null;
+  return body?.result;
 }
 
 /** Plain-text sendMessage; errors carry Telegram's description, never the token-bearing URL. */
 export function createMessageSender(token: string, fetchImpl: typeof fetch = fetch): SendMessage {
-  return (chatId, text, buttons) =>
-    callTelegram(
+  return async (chatId, text, buttons) => {
+    const result = await callTelegram(
       token,
       "sendMessage",
       {
@@ -43,15 +50,19 @@ export function createMessageSender(token: string, fetchImpl: typeof fetch = fet
       },
       fetchImpl,
     );
+    const id = (result as { message_id?: unknown } | undefined)?.message_id;
+    return typeof id === "number" ? id : undefined;
+  };
 }
 
 /** Plain-text editMessageText for the bot's own earlier reply. */
 export function createMessageEditor(token: string, fetchImpl: typeof fetch = fetch): EditMessage {
-  return (chatId, messageId, text) =>
-    callTelegram(
+  return async (chatId, messageId, text) => {
+    await callTelegram(
       token,
       "editMessageText",
       { chat_id: chatId, message_id: messageId, text: text.slice(0, 4096) },
       fetchImpl,
     );
+  };
 }

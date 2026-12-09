@@ -11,6 +11,8 @@ describe("isActive", () => {
   it("counts record pages as the library", () => {
     expect(isActive("/items/123", "/library")).toBe(true);
     expect(isActive("/library", "/library")).toBe(true);
+    expect(isActive("/inbox", "/library")).toBe(true);
+    expect(isActive("/ideas/1", "/ideas")).toBe(true);
   });
 
   it("highlights a section on its page and its sub-pages", () => {

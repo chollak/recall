@@ -1,5 +1,6 @@
 import { MAX_IMPORT_ITEMS } from "@recall/core/import";
 import { requireUser } from "@/server/session";
+import { saveBriefSettings } from "./brief-actions";
 import { wipeData } from "./data-actions";
 import { addDemo, removeDemo } from "./demo-actions";
 import { WIPE_WORD } from "./wipe-word";
@@ -20,7 +21,7 @@ export default async function ImportPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireUser();
+  const user = await requireUser();
   const params = await searchParams;
   const error = ERRORS[first(params.error) ?? ""];
   const created = Number(first(params.created));
@@ -31,6 +32,44 @@ export default async function ImportPage({
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-xl font-semibold">Настройки</h1>
+      <section className="flex flex-col gap-3 rounded-2xl border border-neutral-200 bg-white p-4">
+        <h2 className="font-medium">Утренняя подборка в Telegram</h2>
+        <p className="text-sm text-neutral-600">
+          Каждое утро бот присылает 1–3 ваши старые мысли, которые пора вспомнить, и вопрос к ним.
+          Если вспоминать нечего, бот промолчит.
+        </p>
+        <form action={saveBriefSettings} className="flex flex-wrap items-center gap-3 text-sm">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              name="enabled"
+              defaultChecked={user.briefEnabled}
+              className="size-5 accent-neutral-900"
+            />
+            Присылать
+          </label>
+          <label className="flex items-center gap-2">
+            в
+            <select
+              name="hour"
+              defaultValue={user.briefHour}
+              className="rounded-lg border border-neutral-300 bg-white px-2 py-1.5"
+            >
+              {[5, 6, 7, 8, 9, 10, 11, 12].map((h) => (
+                <option key={h} value={h}>
+                  {String(h).padStart(2, "0")}:00
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="submit"
+            className="rounded-xl border border-neutral-300 px-4 py-2 hover:bg-neutral-100"
+          >
+            Сохранить
+          </button>
+        </form>
+      </section>
       <h2 className="-mb-4 font-medium">Импорт</h2>
       <div className="flex flex-col gap-2 text-sm text-neutral-600">
         <p>

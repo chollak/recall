@@ -13,6 +13,8 @@
     "./chat": "./src/chat.ts",
     "./import": "./src/import.ts",
     "./digest": "./src/digest.ts",
+    "./thoughts": "./src/thoughts.ts",
+    "./brief": "./src/brief.ts",
     "./rate-limit": "./src/rate-limit.ts"
   },
   "scripts": {
