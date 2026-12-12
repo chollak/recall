@@ -3,40 +3,15 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { isActive, NAV, type NavIcon } from "./nav";
-
-const ICON_PATHS: Record<NavIcon, string> = {
-  today:
-    "M12 3v2m0 14v2M5.6 5.6l1.4 1.4m10 10 1.4 1.4M3 12h2m14 0h2M5.6 18.4 7 17m10-10 1.4-1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
-  library: "M4 4h5v16H4zM10 4h5v16h-5zM16 5l4 1-3 14-4-1",
-  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zm9 2-4.35-4.35",
-  ideas:
-    "M9 18h6m-5 3h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.9V16h5v-.2c0-.8.4-1.5 1-1.9A6 6 0 0 0 12 3z",
-  people:
-    "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 10a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3",
-};
-
-function Icon({ name }: { name: NavIcon }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      aria-hidden
-      className="size-6 shrink-0 fill-none stroke-current md:size-5"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={ICON_PATHS[name]} />
-    </svg>
-  );
-}
+import { Icon } from "./icons";
+import { isActive, NAV } from "./nav";
 
 /**
  * The one navigation of the app: a bottom tab bar on phones (under the thumb),
- * a left sidebar from `md` up. Rendered once so each section is one link.
+ * a left sidebar from `md` up with settings at its foot. Rendered once so each section is one link.
+ * `waiting` = new thoughts to decide on; shown as a badge on «Сегодня».
  */
-/** `waiting` = new thoughts to decide on; shown as a badge on «Сегодня». */
-export function AppNav({ waiting }: { waiting: number }) {
+export function AppNav({ waiting, userName }: { waiting: number; userName: string }) {
   const pathname = usePathname();
   const router = useRouter();
   // Cmd+K / Ctrl+K opens «Спросить» from anywhere.
@@ -50,15 +25,16 @@ export function AppNav({ waiting }: { waiting: number }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [router]);
+  const settingsActive = pathname === "/import";
   return (
     <nav
       aria-label="Разделы"
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-neutral-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:inset-y-0 md:left-0 md:right-auto md:w-56 md:border-t-0 md:border-r md:bg-white md:pb-0"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-neutral-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:inset-y-0 md:left-0 md:right-auto md:flex md:w-56 md:flex-col md:border-t-0 md:border-r md:bg-white md:pb-0"
     >
       <Link href="/" className="hidden px-5 pt-6 pb-4 text-lg font-semibold md:block">
         Recall
       </Link>
-      <ul className="grid grid-cols-5 md:flex md:flex-col md:gap-1 md:px-3">
+      <ul className="grid grid-cols-5 md:flex md:flex-col md:gap-0.5 md:px-3">
         {NAV.map((item) => {
           const active = isActive(pathname, item.href);
           return (
@@ -66,23 +42,28 @@ export function AppNav({ waiting }: { waiting: number }) {
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex flex-col items-center gap-0.5 py-2 text-[11px] md:flex-row md:gap-3 md:rounded-lg md:px-3 md:py-2 md:text-sm ${
+                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs transition-colors md:min-h-0 md:flex-row md:justify-start md:gap-3 md:rounded-lg md:px-3 md:py-2 md:text-sm ${
                   active
                     ? "font-semibold text-neutral-900 md:bg-neutral-100"
                     : "text-neutral-500 hover:text-neutral-900 md:hover:bg-neutral-50"
                 }`}
               >
                 <span className="relative">
-                  <Icon name={item.icon} />
+                  <Icon
+                    name={item.icon}
+                    className="size-6 md:size-5"
+                    strokeWidth={active ? 2.1 : 1.75}
+                  />
                   {item.icon === "today" && waiting > 0 && (
-                    <span className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-amber-500 px-1 text-center text-[10px] leading-4 font-semibold text-white md:hidden">
+                    <span className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-amber-600 px-1 text-center text-[10px] leading-4 font-semibold text-white tabular-nums md:hidden">
                       {waiting > 99 ? "99+" : waiting}
+                      <span className="sr-only"> новых мыслей</span>
                     </span>
                   )}
                 </span>
                 <span className="md:flex-1">{item.label}</span>
                 {item.icon === "today" && waiting > 0 && (
-                  <span className="hidden rounded-full bg-amber-100 px-2 text-xs font-medium text-amber-900 md:inline">
+                  <span className="hidden rounded-full bg-amber-100 px-2 text-xs font-medium text-amber-900 tabular-nums md:inline">
                     {waiting}
                   </span>
                 )}
@@ -91,6 +72,19 @@ export function AppNav({ waiting }: { waiting: number }) {
           );
         })}
       </ul>
+      <Link
+        href="/import"
+        aria-current={settingsActive ? "page" : undefined}
+        className={`mx-3 mt-auto mb-4 hidden items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors md:flex ${
+          settingsActive
+            ? "bg-neutral-100 font-semibold text-neutral-900"
+            : "text-neutral-500 hover:bg-neutral-50 hover:text-neutral-900"
+        }`}
+      >
+        <Icon name="settings" className="size-5" />
+        <span className="min-w-0 flex-1 truncate">Настройки</span>
+        <span className="max-w-20 truncate text-xs text-neutral-400">{userName}</span>
+      </Link>
     </nav>
   );
 }
