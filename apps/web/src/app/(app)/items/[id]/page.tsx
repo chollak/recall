@@ -11,6 +11,8 @@ import { z } from "zod";
 import { displayTitle, domainOf, relatedReason, statusLabel, TYPE_LABEL } from "@/server/item-view";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
+import { Icon } from "../../icons";
+import { shortDate } from "../../ideas/thought-view";
 import { removeItem, retryItem } from "../../item-actions";
 import { ItemChips } from "../../item-chips";
 
@@ -41,13 +43,19 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
   return (
     <article className="flex max-w-[65ch] flex-col gap-4 [overflow-wrap:anywhere]">
-      <a href="/library" className="text-sm text-neutral-500 hover:text-black">
-        ← Библиотека
+      <a
+        href="/library"
+        className="flex items-center gap-1.5 self-start text-sm text-neutral-500 hover:text-neutral-900"
+      >
+        <Icon name="arrowLeft" />
+        Библиотека
       </a>
       <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
         <span>{TYPE_LABEL[item.type]}</span>
         <span aria-hidden>·</span>
-        <span>{item.createdAt.toLocaleString("ru-RU", { timeZone: user.timezone })}</span>
+        <time dateTime={item.createdAt.toISOString()}>
+          {shortDate(item.createdAt, user.timezone)}
+        </time>
         {status && <span className="text-amber-700">· {status}</span>}
       </div>
       <h1 className="text-2xl leading-tight font-semibold text-neutral-900">
@@ -58,9 +66,10 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           href={item.sourceUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-sm text-blue-700 hover:underline"
+          className="flex items-center gap-1 self-start text-sm text-blue-700 hover:underline"
         >
-          {domain} ↗
+          {domain}
+          <Icon name="external" className="size-3.5" />
         </a>
       )}
       {item.summary && (
@@ -70,9 +79,10 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       {item.status === "ready" && (
         <a
           href={`/search?q=${encodeURIComponent(`Что я знаю про «${displayTitle(item).slice(0, 80)}»?`)}&ask=1`}
-          className="self-start text-sm text-blue-700 hover:underline"
+          className="flex items-center gap-1.5 self-start text-sm text-blue-700 hover:underline"
         >
-          ✦ Спросить ИИ, что ещё есть об этом
+          <Icon name="sparkle" />
+          Спросить ИИ, что ещё есть об этом
         </a>
       )}
       {thoughts.length > 0 && (
@@ -89,7 +99,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                       : "border-neutral-200 bg-white"
                   }`}
                 >
-                  <span className="font-medium">💡 {t.title}</span>
+                  <span className="font-medium">{t.title}</span>
                   {t.status === "proposed" && (
                     <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">
                       ждёт решения

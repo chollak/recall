@@ -22,6 +22,9 @@ type Filter = Omit<z.infer<typeof filterSchema>, "before"> & { before?: string |
 
 const PAGE_SIZE = 50;
 
+const chipRow =
+  "-mx-4 flex gap-2 overflow-x-auto overscroll-x-contain px-4 text-sm [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0";
+
 function parseCursor(before: string | undefined) {
   if (!before) return undefined;
   const [at, id] = before.split("_");
@@ -38,22 +41,41 @@ function feedHref(filter: Filter): string {
   return query ? `/library?${query}` : "/library";
 }
 
+/** A filter link; `quiet` chips (the type filter) sit one step below the folder chips. */
 function Chip({
   href,
   active,
+  quiet = false,
   children,
 }: {
   href: string;
   active: boolean;
+  quiet?: boolean;
   children: React.ReactNode;
 }) {
+  if (quiet) {
+    return (
+      <a
+        href={href}
+        aria-current={active ? "page" : undefined}
+        className={`shrink-0 rounded-full border px-3 py-1 transition-colors ${
+          active
+            ? "border-neutral-900 text-neutral-900"
+            : "border-neutral-200 text-neutral-600 hover:border-neutral-300"
+        }`}
+      >
+        {children}
+      </a>
+    );
+  }
   return (
     <a
       href={href}
+      aria-current={active ? "page" : undefined}
       className={
         active
-          ? "rounded-full bg-neutral-900 px-3 py-1 text-white"
-          : "rounded-full bg-neutral-100 px-3 py-1 text-neutral-700 hover:bg-neutral-200"
+          ? "shrink-0 rounded-full bg-neutral-900 px-3 py-1.5 text-white"
+          : "shrink-0 rounded-full bg-neutral-100 px-3 py-1.5 text-neutral-700 transition-colors hover:bg-neutral-200"
       }
     >
       {children}
@@ -94,7 +116,7 @@ export default async function LibraryPage({
   if (total === 0) {
     return (
       <div className="rounded-xl border border-dashed border-neutral-300 p-8 text-center">
-        <h1 className="text-xl font-semibold">Здесь появятся ваши записи</h1>
+        <h1 className="text-xl font-semibold text-neutral-900">Здесь появятся ваши записи</h1>
         <p className="mt-2 text-neutral-600">
           Перешлите боту ссылку, заметку или голосовое, и запись появится в ленте.
         </p>
@@ -103,10 +125,11 @@ export default async function LibraryPage({
   }
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">Библиотека</h1>
-      <nav aria-label="Папки" className="flex flex-wrap gap-2 text-sm">
+      <h1 className="text-2xl font-semibold text-neutral-900">Библиотека</h1>
+      {/* One scrolling row per filter on phones, so the records start above the fold. */}
+      <nav aria-label="Папки" className={chipRow}>
         <Chip href={feedHref({ kind: filter.kind })} active={!filter.folder}>
-          Все {total}
+          Все <span className="tabular-nums opacity-60">{total}</span>
         </Chip>
         {schema.paraEnum.enumValues.map((para) => (
           <Chip
@@ -114,12 +137,12 @@ export default async function LibraryPage({
             href={feedHref({ folder: para, kind: filter.kind })}
             active={filter.folder === para}
           >
-            {PARA_LABEL[para]} {counts[para] ?? 0}
+            {PARA_LABEL[para]} <span className="tabular-nums opacity-60">{counts[para] ?? 0}</span>
           </Chip>
         ))}
       </nav>
-      <nav aria-label="Тип" className="flex flex-wrap gap-2 text-xs">
-        <Chip href={feedHref({ folder: filter.folder })} active={!filter.kind}>
+      <nav aria-label="Тип" className={`${chipRow} -mt-1`}>
+        <Chip href={feedHref({ folder: filter.folder })} active={!filter.kind} quiet>
           Любой тип
         </Chip>
         {schema.itemKindEnum.enumValues.map((kind) => (
@@ -127,6 +150,7 @@ export default async function LibraryPage({
             key={kind}
             href={feedHref({ folder: filter.folder, kind })}
             active={filter.kind === kind}
+            quiet
           >
             {KIND_LABEL[kind]}
           </Chip>
