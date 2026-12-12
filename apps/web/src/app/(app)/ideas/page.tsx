@@ -2,6 +2,7 @@ import { countThoughts, listThoughts } from "@recall/db";
 import { z } from "zod";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
+import { IdeasTabs } from "./ideas-tabs";
 import { ThoughtCard } from "./thought-card";
 
 export const metadata = { title: "Идеи · Recall" };
@@ -39,6 +40,7 @@ export default async function IdeasPage({
 
   return (
     <div className="flex flex-col gap-5">
+      <IdeasTabs current="thoughts" />
       <div>
         <h1 className="text-2xl font-semibold text-neutral-900">Идеи</h1>
         <p className="mt-1 text-sm text-neutral-500">

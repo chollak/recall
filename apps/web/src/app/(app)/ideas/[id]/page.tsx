@@ -1,4 +1,4 @@
-import { getThought, listLinkedThoughts } from "@recall/db";
+import { getThought, listLinkedThoughts, listTopicsOfThought } from "@recall/db";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/server/runtime";
@@ -18,9 +18,10 @@ export default async function ThoughtPage({ params }: { params: Promise<{ id: st
   const id = z.uuid().safeParse((await params).id);
   if (!id.success) notFound();
   const { db } = getDb();
-  const [thought, linked] = await Promise.all([
+  const [thought, linked, topics] = await Promise.all([
     getThought(db, user.id, id.data),
     listLinkedThoughts(db, user.id, id.data),
+    listTopicsOfThought(db, user.id, id.data),
   ]);
   if (!thought) notFound();
   const host = hostOf(thought.source.url);
@@ -77,6 +78,24 @@ export default async function ThoughtPage({ params }: { params: Promise<{ id: st
                     {RELATION_LABEL[l.relation]}
                   </span>
                   <span className="min-w-0 flex-1">{l.title}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {topics.length > 0 && (
+        <section>
+          <h2 className="mb-2 text-sm font-medium text-neutral-500">В темах</h2>
+          <ul className="flex flex-wrap gap-2">
+            {topics.map((t) => (
+              <li key={t.id}>
+                <a
+                  href={`/topics/${t.id}`}
+                  className="inline-block rounded-full bg-neutral-100 px-3 py-1.5 text-sm text-neutral-700 hover:bg-neutral-200"
+                >
+                  {t.title}
                 </a>
               </li>
             ))}
