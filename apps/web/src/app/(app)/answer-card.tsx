@@ -65,6 +65,23 @@ export function AnswerCard({ result }: { result: ChatAnswer }) {
       <p className="text-[17px] leading-relaxed whitespace-pre-wrap">
         {withCitations(result.answer, known)}
       </p>
+      {result.topics && result.topics.length > 0 && (
+        <section>
+          <h2 className="mb-1 text-sm font-medium text-neutral-500">Из тем</h2>
+          <ul className="flex flex-wrap gap-2">
+            {result.topics.map((t) => (
+              <li key={t.id}>
+                <a
+                  href={`/topics/${t.id}`}
+                  className="inline-block rounded-full bg-amber-50 px-3 py-1.5 text-sm text-amber-900 hover:bg-amber-100"
+                >
+                  {t.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {result.citations.length > 0 && (
         <section>
           <h2 className="mb-1 text-sm font-medium text-neutral-500">Использовано в ответе</h2>

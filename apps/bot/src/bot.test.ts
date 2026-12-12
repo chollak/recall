@@ -15,7 +15,7 @@ import { createLogger } from "@recall/observability";
 import type { Bot } from "grammy";
 import type { BotFullInfo, Message, Update } from "grammy/types";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createBot, TEXT } from "./bot";
+import { createBot, formatAnswer, TEXT } from "./bot";
 
 const botInfo: BotFullInfo = {
   id: 1,
@@ -312,5 +312,18 @@ describe("bot", () => {
     );
     expect(onItemSaved).toHaveBeenCalledOnce();
     expect(replies()).toContain(TEXT.takeVoice);
+  });
+});
+
+describe("formatAnswer", () => {
+  it("names the topic pages and lists the cited sources", () => {
+    expect(
+      formatAnswer({
+        answer: "Смотрят оборот [1].",
+        citations: [{ n: 1, itemId: "i", title: "Статья", url: "https://x.dev" }],
+        topics: [{ id: "t", title: "Скоринг" }],
+      }),
+    ).toBe("Смотрят оборот [1].\n\nИз тем: «Скоринг»\n\nИсточники:\n[1] Статья — https://x.dev");
+    expect(formatAnswer({ answer: "Нет.", citations: [] })).toBe("Нет.");
   });
 });

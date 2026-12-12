@@ -72,10 +72,14 @@ const SNOOZE_MS = { hour: 3_600_000, day: 86_400_000 } as const;
 const THOUGHT_ACTION = /^th:(keep|skip|take):([0-9a-f-]{36})$/;
 
 /** Plain text (no parse mode), so nothing in titles or answers needs escaping. */
-export function formatAnswer({ answer, citations }: ChatAnswer): string {
-  if (citations.length === 0) return answer;
-  const lines = citations.map((c) => `[${c.n}] ${c.title}${c.url ? ` — ${c.url}` : ""}`);
-  return `${answer}\n\nИсточники:\n${lines.join("\n")}`;
+export function formatAnswer({ answer, citations, topics = [] }: ChatAnswer): string {
+  const parts = [answer];
+  if (topics.length > 0) parts.push(`Из тем: ${topics.map((t) => `«${t.title}»`).join(", ")}`);
+  if (citations.length > 0)
+    parts.push(
+      `Источники:\n${citations.map((c) => `[${c.n}] ${c.title}${c.url ? ` — ${c.url}` : ""}`).join("\n")}`,
+    );
+  return parts.join("\n\n");
 }
 
 function displayName(from: TelegramUser): string {
