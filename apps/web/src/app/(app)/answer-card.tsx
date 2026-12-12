@@ -1,4 +1,5 @@
 import type { ChatAnswer, Citation } from "@recall/core/chat";
+import { Icon } from "./icons";
 
 /** Splits "text [1] more [2]" into text and citation markers, keyed by character offset. */
 function withCitations(answer: string, known: Set<number>) {
@@ -40,9 +41,9 @@ function Source({ c, numbered }: { c: Citation; numbered: boolean }) {
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Открыть источник"
-            className="ml-1 text-neutral-500 hover:underline"
+            className="ml-1 inline-flex align-[-2px] text-neutral-500 hover:text-neutral-900"
           >
-            ↗
+            <Icon name="external" className="size-3.5" />
           </a>
         )}
       </p>
@@ -56,12 +57,16 @@ function Source({ c, numbered }: { c: Citation; numbered: boolean }) {
 }
 
 /** An AI answer over the user's base: numbered markers jump to the quoted passage they rest on. */
+
 export function AnswerCard({ result }: { result: ChatAnswer }) {
   const known = new Set(result.citations.map((c) => c.n));
   const related = result.related ?? [];
   return (
     <article className="flex flex-col gap-4 rounded-xl border border-blue-200 bg-white p-4 [overflow-wrap:anywhere]">
-      <p className="text-xs font-medium text-blue-700">✦ Ответ по вашей базе</p>
+      <p className="flex items-center gap-1.5 text-xs font-medium text-blue-700">
+        <Icon name="sparkle" className="size-3.5" />
+        Ответ по вашей базе
+      </p>
       <p className="text-[17px] leading-relaxed whitespace-pre-wrap">
         {withCitations(result.answer, known)}
       </p>
