@@ -1,7 +1,9 @@
 import { countThoughts, listThoughts } from "@recall/db";
 import { z } from "zod";
+import { plural } from "@/server/plural";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
+import { Icon } from "../icons";
 import { IdeasTabs } from "./ideas-tabs";
 import { ThoughtCard } from "./thought-card";
 
@@ -34,7 +36,7 @@ export default async function IdeasPage({
           : "text-neutral-600 hover:bg-neutral-100"
       }`}
     >
-      {label} <span className="opacity-60">{n}</span>
+      {label} <span className="tabular-nums opacity-60">{n}</span>
     </a>
   );
 
@@ -48,14 +50,19 @@ export default async function IdeasPage({
         </p>
       </div>
 
-      <form action="/ideas" className="flex gap-2">
+      <form action="/ideas" className="relative flex">
         {show !== "kept" && <input type="hidden" name="show" value={show} />}
+        <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-neutral-400">
+          <Icon name="search" />
+        </span>
         <input
           type="search"
           name="q"
           defaultValue={q}
           placeholder="Найти мысль…"
-          className="min-w-0 flex-1 rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-base focus:border-neutral-500"
+          aria-label="Найти мысль"
+          autoComplete="off"
+          className="min-w-0 flex-1 rounded-xl border border-neutral-300 bg-white py-2.5 pr-4 pl-10 text-base focus:border-neutral-500"
         />
       </form>
 
@@ -69,7 +76,9 @@ export default async function IdeasPage({
           href="/"
           className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 hover:bg-amber-100"
         >
-          {counts.proposed} новых мыслей ждут вашего решения →
+          {counts.proposed}{" "}
+          {plural(counts.proposed, ["новая мысль ждёт", "новые мысли ждут", "новых мыслей ждут"])}{" "}
+          вашего решения →
         </a>
       )}
 
