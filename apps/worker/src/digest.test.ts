@@ -1,5 +1,5 @@
 import { FakeAiProvider } from "@recall/ai";
-import { completeItem, createItem, listDigests, upsertTelegramUser } from "@recall/db";
+import { completeItem, createItem, listDigests, upsertTelegramUser, writeTopic } from "@recall/db";
 import { createTestDb, type TestDb } from "@recall/db/testing";
 import { createLogger } from "@recall/observability";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -57,5 +57,34 @@ describe("sendWeeklyDigests", () => {
     );
     expect(await sendWeeklyDigests({ db: handle.db, ai, sendMessage, logger }, sunday)).toBe(0);
     expect(await listDigests(handle.db, user.id)).toMatchObject([{ itemCount: 3 }]);
+  });
+
+  it("sends the topic check alone in a quiet week", async () => {
+    const user = await upsertTelegramUser(handle.db, { telegramId: 602 });
+    await writeTopic(handle.db, user.id, {
+      parentId: null,
+      title: "Скоринг",
+      summary: "",
+      body: "А. ⚠️ Противоречие: Б.",
+      embedding: [],
+      sources: [],
+      linkTitles: [],
+    });
+    const ai = new FakeAiProvider();
+    const sunday = new Date(Date.now());
+    sunday.setUTCDate(sunday.getUTCDate() + ((7 - sunday.getUTCDay()) % 7));
+    sunday.setUTCHours(18, 59, 0, 0);
+    if (sunday.getTime() < Date.now()) sunday.setUTCDate(sunday.getUTCDate() + 7);
+    const texts: string[] = [];
+    const sendMessage = vi.fn(async (chat: number, text: string) => {
+      if (chat === 602) texts.push(text);
+      return undefined;
+    });
+    await sendWeeklyDigests({ db: handle.db, ai, sendMessage, logger }, sunday);
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toMatch(/^🧹 Проверка тем/);
+    expect(texts[0]).toContain("🌱 Новые темы: «Скоринг»");
+    expect(texts[0]).toContain("противоречия, стоит решить, кто прав: «Скоринг»");
+    expect(ai.calls.some((c) => c.purpose === "weekly_digest")).toBe(false);
   });
 });

@@ -17,6 +17,7 @@ import {
   markItemTopics,
   maxTopicRef,
   TopicConflictError,
+  topicLintStats,
   writeTopic,
 } from "./topics";
 import { upsertTelegramUser } from "./users";
@@ -176,5 +177,55 @@ describe("topics", () => {
     expect((await listThoughtsForTopics(handle.db, user.id, item.id)).map((t) => t.title)).toEqual([
       "Скоринг для ИП",
     ]);
+  });
+});
+
+describe("topicLintStats", () => {
+  it("finds pages written this week, contradictions, stale and thin pages", async () => {
+    const user = await upsertTelegramUser(handle.db, { telegramId: 9103 });
+    const { thoughts } = await itemWithThoughts(user.id, "Линт", ["Одна", "Две"]);
+    const page = (title: string, body: string, sources: string[], linkTitles: string[] = []) =>
+      writeTopic(handle.db, user.id, {
+        parentId: null,
+        title,
+        summary: "",
+        body,
+        embedding: [],
+        sources: sources.map((thoughtId, i) => ({ thoughtId, ref: i + 1 })),
+        linkTitles,
+      });
+    const ids = thoughts.map((t) => t.id);
+    const thin = await page("Тонкая", "Одна [1].", ids.slice(0, 1));
+    const linked = await page("Со ссылкой", "Одна [1].", ids.slice(0, 1));
+    await page("Спорная", "А [1]. ⚠️ Противоречие: Б [2].", ids, ["Со ссылкой"]);
+
+    const now = new Date();
+    const later = new Date(now.getTime() + 60_000);
+    const fresh = await topicLintStats(
+      handle.db,
+      user.id,
+      { from: new Date(now.getTime() - 86_400_000), to: later },
+      { staleBefore: new Date(now.getTime() - 86_400_000) },
+    );
+    expect(fresh.updated.map((u) => [u.title, u.created]).sort()).toEqual([
+      ["Со ссылкой", true],
+      ["Спорная", true],
+      ["Тонкая", true],
+    ]);
+    expect(fresh.contradictions.map((c) => c.title)).toEqual(["Спорная"]);
+    expect(fresh.stale).toEqual([]);
+    // Created inside the window: not thin yet.
+    expect(fresh.thin).toEqual([]);
+
+    const nextWeek = await topicLintStats(
+      handle.db,
+      user.id,
+      { from: later, to: new Date(later.getTime() + 86_400_000) },
+      { staleBefore: later },
+    );
+    expect(nextWeek.updated).toEqual([]);
+    expect(nextWeek.stale).toHaveLength(3);
+    expect(nextWeek.thin.map((t) => t.id)).toEqual([thin.id]);
+    expect(nextWeek.thin.map((t) => t.id)).not.toContain(linked.id);
   });
 });
