@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   customType,
@@ -89,6 +90,8 @@ export const items = pgTable(
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     /** When thoughts were extracted from this record; null = not yet. */
     thoughtsAt: timestamp("thoughts_at", { withTimezone: true }),
+    /** When this record's thoughts were written into topic pages; null = not yet. */
+    topicsAt: timestamp("topics_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -372,6 +375,75 @@ export const briefs = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("briefs_user_day_uq").on(t.userId, t.day)],
+);
+
+/**
+ * A topic page: a Markdown summary of everything the person saved on one subject, kept up to
+ * date by AI as new thoughts arrive. Pages form a tree (an overview with subpages).
+ * Citations in `body` are `[n]`, where n is `topic_sources.ref` of this page.
+ */
+export const topics = pgTable(
+  "topics",
+  {
+    id: id(),
+    userId: userRef(),
+    parentId: uuid("parent_id").references((): AnyPgColumn => topics.id, {
+      onDelete: "set null",
+    }),
+    title: text("title").notNull(),
+    /** One sentence: what the page is about. Shown in lists and given to AI to route thoughts. */
+    summary: text("summary").notNull().default(""),
+    body: text("body").notNull().default(""),
+    embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
+    /** Bumped on every write; an update that read an older revision is refused. */
+    revision: integer("revision").notNull().default(0),
+    /** When the text last changed (not a rename or a move). */
+    writtenAt: timestamp("written_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("topics_user_title_uq").on(t.userId, sql`lower(${t.title})`),
+    index("topics_user_parent_idx").on(t.userId, t.parentId),
+    index("topics_embedding_hnsw").using("hnsw", t.embedding.op("vector_cosine_ops")),
+  ],
+);
+
+/** The thoughts a topic page is built from; `ref` is the citation number on that page. */
+export const topicSources = pgTable(
+  "topic_sources",
+  {
+    topicId: uuid("topic_id")
+      .notNull()
+      .references(() => topics.id, { onDelete: "cascade" }),
+    thoughtId: uuid("thought_id")
+      .notNull()
+      .references(() => thoughts.id, { onDelete: "cascade" }),
+    ref: integer("ref").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.topicId, t.thoughtId] }),
+    uniqueIndex("topic_sources_topic_ref_uq").on(t.topicId, t.ref),
+    index("topic_sources_thought_idx").on(t.thoughtId),
+  ],
+);
+
+/** A `[[Other page]]` link inside a page's text; rebuilt on every write of `from`. */
+export const topicLinks = pgTable(
+  "topic_links",
+  {
+    fromTopicId: uuid("from_topic_id")
+      .notNull()
+      .references(() => topics.id, { onDelete: "cascade" }),
+    toTopicId: uuid("to_topic_id")
+      .notNull()
+      .references(() => topics.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.fromTopicId, t.toTopicId] }),
+    index("topic_links_to_idx").on(t.toTopicId),
+  ],
 );
 
 /** A connected address book (iCloud contacts over CardDAV); one per user. */

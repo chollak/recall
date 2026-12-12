@@ -14,6 +14,7 @@ export * from "./repositories/processing";
 export * from "./repositories/reminders";
 export * from "./repositories/search";
 export * from "./repositories/thoughts";
+export * from "./repositories/topics";
 export * from "./repositories/users";
 export * as schema from "./schema";
 export { EMBEDDING_DIMENSIONS } from "./schema";
