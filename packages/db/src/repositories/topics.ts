@@ -321,3 +321,62 @@ export async function listThoughtsForTopics(
     )
     .orderBy(asc(thoughts.createdAt));
 }
+
+export interface TopicLintStats {
+  /** Pages written (created or added to) in the window. */
+  updated: { id: string; title: string; created: boolean }[];
+  /** Pages whose text flags a contradiction between sources. */
+  contradictions: { id: string; title: string }[];
+  /** Pages not touched for a long time, oldest first. */
+  stale: { id: string; title: string; writtenAt: Date }[];
+  /** Older pages built from a single thought and linked from nowhere. */
+  thin: { id: string; title: string }[];
+}
+
+/** The facts the weekly topic check is made of; no AI involved. */
+export async function topicLintStats(
+  db: Database,
+  userId: string,
+  window: { from: Date; to: Date },
+  options: { staleBefore: Date; limit?: number },
+): Promise<TopicLintStats> {
+  const limit = options.limit ?? 3;
+  const rows = await db
+    .select({
+      id: topics.id,
+      title: topics.title,
+      body: topics.body,
+      writtenAt: topics.writtenAt,
+      createdAt: topics.createdAt,
+      sources: sql<number>`(select count(*) from ${topicSources} s where s.topic_id = ${topics.id})`,
+      inbound: sql<number>`(select count(*) from ${topicLinks} l where l.to_topic_id = ${topics.id})`,
+      children: sql<number>`(select count(*) from ${topics} c where c.parent_id = ${topics.id})`,
+    })
+    .from(topics)
+    .where(eq(topics.userId, userId))
+    .orderBy(asc(topics.writtenAt));
+  const inWindow = (d: Date) => d >= window.from && d < window.to;
+  return {
+    updated: rows
+      .filter((r) => inWindow(r.writtenAt))
+      .map((r) => ({ id: r.id, title: r.title, created: inWindow(r.createdAt) })),
+    contradictions: rows
+      .filter((r) => r.body.includes("Противоречие"))
+      .slice(0, limit)
+      .map(({ id, title }) => ({ id, title })),
+    stale: rows
+      .filter((r) => r.writtenAt < options.staleBefore)
+      .slice(0, limit)
+      .map(({ id, title, writtenAt }) => ({ id, title, writtenAt })),
+    thin: rows
+      .filter(
+        (r) =>
+          Number(r.sources) <= 1 &&
+          Number(r.inbound) === 0 &&
+          Number(r.children) === 0 &&
+          r.createdAt < window.from,
+      )
+      .slice(0, limit)
+      .map(({ id, title }) => ({ id, title })),
+  };
+}

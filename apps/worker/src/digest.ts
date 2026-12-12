@@ -1,5 +1,6 @@
 import type { AiProvider } from "@recall/ai";
 import { composeDigest, dueDigestWeek } from "@recall/core/digest";
+import { composeTopicLint, STALE_DAYS } from "@recall/core/topic-lint";
 import {
   claimDigest,
   completeDigest,
@@ -7,6 +8,7 @@ import {
   listDigestRecipients,
   listItemsForDigest,
   releaseDigest,
+  topicLintStats,
 } from "@recall/db";
 import type { Logger } from "@recall/observability";
 import type { SendMessage } from "./telegram-send";
@@ -15,7 +17,7 @@ import type { SendMessage } from "./telegram-send";
 export const MIN_DIGEST_ITEMS = 3;
 
 /**
- * Sends the weekly digest to every user for whom it is Sunday evening and who has not
+ * Sends the weekly digest, followed by the topic pages check, to every user for whom it is Sunday evening and who has not
  * had this week's digest yet. A failure releases the week, so the next sweep retries.
  */
 export async function sendWeeklyDigests(
@@ -30,7 +32,13 @@ export async function sendWeeklyDigests(
     if (!digestId) continue;
     try {
       const items = await listItemsForDigest(deps.db, user.userId, week);
-      if (items.length < MIN_DIGEST_ITEMS) {
+      const lint = composeTopicLint(
+        await topicLintStats(deps.db, user.userId, week, {
+          staleBefore: new Date(now.getTime() - STALE_DAYS * 86_400_000),
+        }),
+        now,
+      );
+      if (items.length < MIN_DIGEST_ITEMS && !lint) {
         await completeDigest(deps.db, user.userId, digestId, {
           text: null,
           itemCount: items.length,
@@ -38,7 +46,12 @@ export async function sendWeeklyDigests(
         });
         continue;
       }
-      const text = await composeDigest(deps.ai, { userId: user.userId, items });
+      // A quiet week still gets the topic check, without the AI-written part.
+      const digest =
+        items.length >= MIN_DIGEST_ITEMS
+          ? await composeDigest(deps.ai, { userId: user.userId, items })
+          : null;
+      const text = [digest, lint].filter(Boolean).join("\n\n");
       await deps.sendMessage(user.telegramId, text);
       await completeDigest(deps.db, user.userId, digestId, {
         text,
