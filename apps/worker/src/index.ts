@@ -6,16 +6,21 @@ import {
   type ExtractThoughtsJob,
   enqueueExtractThoughts,
   enqueueProcessItem,
+  enqueueUpdateTopics,
   extractThoughtsJob,
   PROCESS_ITEM_QUEUE,
   type ProcessItemJob,
   processItemJob,
   startQueue,
+  UPDATE_TOPICS_QUEUE,
+  type UpdateTopicsJob,
+  updateTopicsJob,
 } from "@recall/core/queue";
 import { createSecretBox } from "@recall/core/secret-box";
 import {
   createDb,
   listItemsWithoutThoughts,
+  listItemsWithoutTopics,
   listStaleNewItemIds,
   listUnindexedItems,
   recordAiCall,
@@ -34,6 +39,7 @@ import { ALL_TYPES, processItem } from "./process-item";
 import { deliverDueReminders } from "./reminders";
 import { createVoiceDownloader } from "./telegram-files";
 import { createMessageEditor, createMessageSender } from "./telegram-send";
+import { updateItemTopics } from "./update-topics";
 
 const env = parseEnv(
   envSchema
@@ -109,6 +115,16 @@ await boss.work<ExtractThoughtsJob>(EXTRACT_THOUGHTS_QUEUE, { batchSize: 1 }, as
   await runWithContext({ requestId: `job-${job.id}` }, () =>
     withSpan("extract_thoughts", { item_id: data.itemId }, () => extractItemThoughts(deps, data)),
   );
+  await enqueueUpdateTopics(boss, data);
+});
+
+// Pages are written one record at a time, so two records never rewrite the same page at once.
+await boss.work<UpdateTopicsJob>(UPDATE_TOPICS_QUEUE, { batchSize: 1 }, async ([job]) => {
+  if (!job) return;
+  const data = updateTopicsJob.parse(job.data);
+  await runWithContext({ requestId: `job-${job.id}` }, () =>
+    withSpan("update_topics", { item_id: data.itemId }, () => updateItemTopics(deps, data)),
+  );
 });
 
 const heartbeat = createHeartbeat(env.BETTERSTACK_HEARTBEAT_URL, (err) =>
@@ -158,6 +174,9 @@ async function runSweep() {
   // New records get thoughts here too: within a minute of being ready, and old ones as backfill.
   for (const item of await listItemsWithoutThoughts(database.db, 10))
     await enqueueExtractThoughts(boss, { itemId: item.id, userId: item.userId });
+  // Topic pages: records whose job was lost, and the backlog from before pages existed.
+  for (const item of await listItemsWithoutTopics(database.db, 5))
+    await enqueueUpdateTopics(boss, { itemId: item.id, userId: item.userId });
   // Backfill: items processed before indexing existed, or seeded demo data.
   for (const item of await listUnindexedItems(database.db, 20)) {
     await indexItem(deps, {
