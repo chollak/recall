@@ -6,6 +6,7 @@ import {
   saveItemThoughts,
   schema,
   upsertTelegramUser,
+  writeTopic,
 } from "@recall/db";
 import { createTestDb, type TestDb } from "@recall/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -53,6 +54,7 @@ describe("answerQuestion", () => {
     ai.respondWith("chat_answer", {
       answer: "PARA делит заметки на четыре папки [1].",
       used_sources: [1],
+      used_topics: [],
     });
 
     const result = await answerQuestion({ db: handle.db, ai }, user.id, "PARA");
@@ -73,6 +75,34 @@ describe("answerQuestion", () => {
     const result = await answerQuestion({ db: handle.db, ai }, user.id, "что угодно");
     expect(result).toEqual({ answer: NOTHING_FOUND, citations: [] });
     expect(ai.calls.some((c) => c.purpose === "chat_answer")).toBe(false);
+  });
+});
+
+describe("topics in chat", () => {
+  it("answers from the closest topic page and names the pages it used", async () => {
+    const ai = new FakeAiProvider();
+    const user = await upsertTelegramUser(handle.db, { telegramId: 4 });
+    const question = "как работает скоринг для ИП?";
+    const [vector] = await ai.embed([question], { purpose: "t" });
+    const page = await writeTopic(handle.db, user.id, {
+      parentId: null,
+      title: "Скоринг",
+      summary: "Как оценивают заёмщиков",
+      body: "Для ИП смотрят оборот за 6 месяцев [1].",
+      embedding: vector ?? [],
+      sources: [],
+      linkTitles: [],
+    });
+    ai.respondWith("chat_answer", {
+      answer: "Для ИП смотрят оборот за полгода.",
+      used_sources: [],
+      used_topics: ["t1"],
+    });
+    const result = await answerQuestion({ db: handle.db, ai }, user.id, question);
+    expect(result.topics).toEqual([{ id: page.id, title: "Скоринг" }]);
+    const input = String(ai.calls.find((c) => c.purpose === "chat_answer")?.input);
+    expect(input).toContain('<topic letter="T1" title="Скоринг">');
+    expect(input).toContain("оборот за 6 месяцев");
   });
 });
 
@@ -101,6 +131,7 @@ describe("people in chat", () => {
     ai.respondWith("chat_answer", {
       answer: "Познакомить с CTO может Нурсултан, он однокурсник Бобура.",
       used_sources: [],
+      used_topics: [],
     });
     const result = await answerQuestion({ db: handle.db, ai }, user.id, "кто познакомит с CTO?");
     expect(result.answer).toContain("Нурсултан");
