@@ -2,6 +2,7 @@ import { listTopics } from "@recall/db";
 import Link from "next/link";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
+import { IdeasTabs } from "../ideas/ideas-tabs";
 import { shortDate } from "../ideas/thought-view";
 import { buildTopicTree, sourcesLabel, type TopicNode } from "./topic-tree";
 
@@ -16,6 +17,7 @@ export default async function TopicsPage() {
 
   return (
     <div className="flex flex-col gap-5">
+      <IdeasTabs current="topics" />
       <div>
         <h1 className="text-2xl font-semibold text-neutral-900">Темы</h1>
         <p className="mt-1 text-sm text-neutral-500">
