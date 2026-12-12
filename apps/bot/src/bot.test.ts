@@ -128,6 +128,52 @@ describe("bot", () => {
     expect(replies()[0]).toMatch(/Ссылка сохранена/);
   });
 
+  it("saves every link of a message as its own record, with the comment on each", async () => {
+    const note = "UI скиллы надо изучить";
+    const urls = [
+      "https://impeccable.style/",
+      "https://uupm.cc/",
+      "https://github.com/a/skills/blob/main/SKILL.md",
+    ];
+    const text = `${note} ${urls.join(" ")}`;
+    const entities = urls.map((u) => ({
+      type: "url" as const,
+      offset: text.indexOf(u),
+      length: u.length,
+    }));
+    const message = update({ text, entities });
+    await bot.handleUpdate(message);
+    const items = await listItems(handle.db, (await me()).id, { limit: 3 });
+    expect(items.map((i) => i.sourceUrl).sort()).toEqual([...urls].sort());
+    expect(items.every((i) => i.type === "link" && i.rawText === note)).toBe(true);
+    expect(onItemSaved).toHaveBeenCalledTimes(3);
+    expect(replies()).toEqual([TEXT.links(3, 0)]);
+
+    // A webhook retry and a later message with a known link add nothing new.
+    await bot.handleUpdate(message);
+    const again = "ещё https://uupm.cc/ https://x.dev/new";
+    await bot.handleUpdate(
+      update({
+        text: again,
+        entities: [
+          { type: "url", offset: again.indexOf("https://uupm"), length: 16 },
+          { type: "url", offset: again.indexOf("https://x.dev"), length: 17 },
+        ],
+      }),
+    );
+    expect(onItemSaved).toHaveBeenCalledTimes(4);
+    expect(replies().slice(1)).toEqual([TEXT.links(0, 3), TEXT.links(1, 1)]);
+  });
+
+  it("does not save the same link twice", async () => {
+    const text = "https://example.com/article";
+    await bot.handleUpdate(
+      update({ text, entities: [{ type: "url", offset: 0, length: text.length }] }),
+    );
+    expect(onItemSaved).not.toHaveBeenCalled();
+    expect(replies()[0]).toMatch(/уже есть в базе/);
+  });
+
   it("saves a voice message with its file id for the worker", async () => {
     await bot.handleUpdate(
       update({ voice: { file_id: "voice-1", file_unique_id: "u1", duration: 12 } }),

@@ -7,6 +7,7 @@ import {
   countItemsByPara,
   createItem,
   deleteItem,
+  findItemBySourceUrl,
   findItemByTelegramMessage,
   getItem,
   listItems,
@@ -151,6 +152,16 @@ describe("items", () => {
     const foreign = await saveTelegramItem(handle.db, other.id, input);
     expect(foreign.created).toBe(true);
     expect(foreign.item.id).not.toBe(first.item.id);
+  });
+
+  it("finds the user's own earlier item by its link", async () => {
+    const user = await upsertTelegramUser(handle.db, { telegramId: 1601 });
+    const other = await upsertTelegramUser(handle.db, { telegramId: 1602 });
+    const url = "https://impeccable.style/";
+    const saved = await createItem(handle.db, user.id, { type: "link", sourceUrl: url });
+    expect((await findItemBySourceUrl(handle.db, user.id, url))?.id).toBe(saved.id);
+    expect(await findItemBySourceUrl(handle.db, other.id, url)).toBeUndefined();
+    expect(await findItemBySourceUrl(handle.db, user.id, "https://uupm.cc/")).toBeUndefined();
   });
 });
 
