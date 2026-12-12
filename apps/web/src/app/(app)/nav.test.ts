@@ -20,6 +20,7 @@ describe("isActive", () => {
     expect(isActive("/people/42", "/people")).toBe(true);
     expect(isActive("/peoplex", "/people")).toBe(false);
     expect(isActive("/chat", "/search")).toBe(true);
+    expect(isActive("/topics/7", "/ideas")).toBe(true);
   });
 
   it("lists each section once", () => {

@@ -22,7 +22,7 @@ const NOTICE: Record<string, { text: string; bad?: boolean }> = {
 const button =
   "rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm hover:bg-neutral-100 active:scale-[0.98]";
 const field =
-  "w-full rounded-xl border border-neutral-300 bg-neutral-50 px-3 py-2.5 text-base outline-none focus:border-neutral-500";
+  "w-full rounded-xl border border-neutral-300 bg-neutral-50 px-3 py-2.5 text-base focus:border-neutral-500";
 
 export function ContactsSection({
   account,

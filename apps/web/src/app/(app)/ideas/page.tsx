@@ -53,7 +53,7 @@ export default async function IdeasPage({
           name="q"
           defaultValue={q}
           placeholder="Найти мысль…"
-          className="min-w-0 flex-1 rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-base outline-none focus:border-neutral-500"
+          className="min-w-0 flex-1 rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-base focus:border-neutral-500"
         />
       </form>
 
