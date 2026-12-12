@@ -2,6 +2,7 @@ import { MAX_IMPORT_ITEMS } from "@recall/core/import";
 import { getContactAccount, listPeople } from "@recall/db";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
+import { Icon } from "../icons";
 import { saveBriefSettings } from "./brief-actions";
 import { ContactsSection } from "./contacts-section";
 import { wipeData } from "./data-actions";
@@ -112,7 +113,7 @@ export default async function ImportPage({
         action="/api/import"
         method="post"
         encType="multipart/form-data"
-        className="flex items-center gap-3"
+        className="flex flex-wrap items-center gap-3"
       >
         <input
           type="file"
@@ -120,7 +121,7 @@ export default async function ImportPage({
           accept=".html,.htm,.json"
           required
           aria-label="Файл для импорта"
-          className="flex-1 text-sm"
+          className="min-w-0 flex-1 text-sm file:mr-3 file:rounded-lg file:border file:border-neutral-300 file:bg-white file:px-3 file:py-2 file:text-sm file:text-neutral-700"
         />
         <button type="submit" className="rounded-lg bg-neutral-900 px-4 py-2 text-white">
           Загрузить
@@ -189,6 +190,22 @@ export default async function ImportPage({
           </form>
         </details>
       </section>
+      <form
+        action="/api/auth/logout"
+        method="post"
+        className="flex items-center justify-between gap-3 border-t border-neutral-200 pt-6 text-sm"
+      >
+        <span className="text-neutral-600">
+          Вы вошли как {user.displayName ?? "пользователь Telegram"}
+        </span>
+        <button
+          type="submit"
+          className="flex items-center gap-2 rounded-lg border border-neutral-300 px-4 py-2 text-neutral-700 hover:bg-neutral-100"
+        >
+          <Icon name="logout" />
+          Выйти
+        </button>
+      </form>
     </div>
   );
 }

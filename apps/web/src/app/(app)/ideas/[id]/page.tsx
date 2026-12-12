@@ -11,7 +11,7 @@ export const metadata = { title: "Мысль · Recall" };
 const button =
   "rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100 active:scale-[0.98] transition";
 const field =
-  "w-full rounded-xl border border-neutral-300 bg-neutral-50 p-3 text-base outline-none focus:border-neutral-500";
+  "w-full rounded-xl border border-neutral-300 bg-neutral-50 p-3 text-base focus:border-neutral-500";
 
 export default async function ThoughtPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();

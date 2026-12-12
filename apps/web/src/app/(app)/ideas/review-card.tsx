@@ -77,7 +77,7 @@ export function ReviewCard({ thought }: { thought: ReviewThought }) {
             // biome-ignore lint/a11y/noAutofocus: the person just asked to write
             autoFocus
             placeholder="Согласны? Где это пригодится? Что было у вас?"
-            className="w-full rounded-xl border border-neutral-300 bg-neutral-50 p-3 text-base outline-none focus:border-neutral-500"
+            className="w-full rounded-xl border border-neutral-300 bg-neutral-50 p-3 text-base focus:border-neutral-500"
           />
           <div className="flex gap-2">
             <button type="submit" disabled={pending} className={primary}>

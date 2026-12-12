@@ -13,6 +13,7 @@ export type NavIcon = (typeof NAV)[number]["icon"];
 const ALSO: Record<string, readonly string[]> = {
   "/library": ["/items", "/inbox"],
   "/search": ["/chat"],
+  "/ideas": ["/topics"],
 };
 
 /** Whether the section at `href` should be highlighted for the current `pathname`. */
