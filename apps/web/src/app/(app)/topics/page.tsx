@@ -32,7 +32,7 @@ export default async function TopicsPage() {
           download
           className="self-start rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100"
         >
-          ⬇ Скачать для Obsidian (.zip)
+          Скачать для Obsidian (.zip)
         </a>
       )}
 
