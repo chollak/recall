@@ -33,7 +33,7 @@ function isPrivateHost(hostname: string): boolean {
   return false;
 }
 
-/** Fetches an HTML page with a timeout and a size cap. */
+/** Fetches an HTML page or a text/Markdown file with a timeout and a size cap. */
 export function createFetchPage(fetchImpl: typeof fetch = fetch): FetchPage {
   return async (url) => {
     let parsed: URL;
@@ -48,11 +48,14 @@ export function createFetchPage(fetchImpl: typeof fetch = fetch): FetchPage {
     const response = await fetchImpl(parsed, {
       redirect: "follow",
       signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { "user-agent": "RecallBot/0.1 (+personal knowledge base)", accept: "text/html" },
+      headers: {
+        "user-agent": "RecallBot/0.1 (+personal knowledge base)",
+        accept: "text/html, text/markdown, text/plain;q=0.9",
+      },
     });
     if (!response.ok) throw new FetchPageError(`http ${response.status}`);
     const type = response.headers.get("content-type") ?? "";
-    if (!/text\/html|application\/xhtml|text\/plain/.test(type)) {
+    if (!/text\/html|application\/xhtml|text\/plain|text\/markdown/.test(type)) {
       throw new FetchPageError(`unsupported content-type: ${type || "none"}`);
     }
     const declared = Number(response.headers.get("content-length") ?? 0);

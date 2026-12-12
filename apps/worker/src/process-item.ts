@@ -1,6 +1,6 @@
 import type { AiProvider } from "@recall/ai";
 import { analyzeItem } from "@recall/core/analyze";
-import { extractArticle } from "@recall/core/extract";
+import { extractPage, readableUrl } from "@recall/core/extract";
 import {
   claimItem,
   completeItem,
@@ -60,7 +60,8 @@ async function transcribe(item: Item, deps: ProcessDeps, download: DownloadVoice
 async function sourceText(item: Item, deps: ProcessDeps) {
   if (item.type === "link" && item.sourceUrl) {
     try {
-      const article = extractArticle(await deps.fetchPage(item.sourceUrl));
+      const url = readableUrl(item.sourceUrl);
+      const article = extractPage(await deps.fetchPage(url), url);
       const text = [item.rawText, article.text].filter(Boolean).join("\n\n");
       return { text, pageTitle: article.title };
     } catch (error) {

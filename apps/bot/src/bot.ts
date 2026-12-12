@@ -3,8 +3,10 @@ import {
   amendItem,
   closeReminder,
   confirmLoginRequest,
+  createItem,
   type Database,
   decideThought,
+  findItemBySourceUrl,
   findItemByTelegramMessage,
   findThoughtByTelegramMessage,
   type Item,
@@ -18,7 +20,7 @@ import {
 import { type Logger, runWithContext, withContextFields, withSpan } from "@recall/observability";
 import { Bot, type Context } from "grammy";
 import type { BotFullInfo, User as TelegramUser } from "grammy/types";
-import { type Capture, classifyMessage } from "./classify";
+import { type Capture, classifyMessage, linkUrls } from "./classify";
 
 export interface BotDeps {
   db: Database;
@@ -40,6 +42,16 @@ export const TEXT = {
   unsupported: "Пока я умею сохранять текст, ссылки, голосовые и посты из каналов.",
   failed: "Не получилось сохранить, попробуйте ещё раз через минуту.",
   duplicate: "Это сообщение уже сохранено.",
+  duplicateLink: (title: string) => `Эта ссылка уже есть в базе: «${title}».`,
+  links: (saved: number, known: number) =>
+    [
+      saved > 0
+        ? `Сохранил ссылки по отдельности: ${saved}. Скоро добавлю к каждой краткое содержание и теги.`
+        : "",
+      known > 0 ? `Уже были в базе: ${known}.` : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
   amended: (title: string) => `Дополнил запись «${title}». Разберу её заново.`,
   edited: (title: string) => `Обновил запись «${title}». Разберу её заново.`,
   reminderDone: "✅ Готово",
@@ -221,6 +233,48 @@ export function createBot(token: string, deps: BotDeps, botInfo?: BotFullInfo): 
       if (!capture) {
         await ctx.reply(TEXT.unsupported);
         return;
+      }
+      if (capture.type === "link") {
+        const urls = linkUrls(ctx.message);
+        if (urls.length > 1) {
+          // Each link is its own record; the comment travels with every one of them.
+          let saved = 0;
+          let known = 0;
+          for (const [i, sourceUrl] of urls.entries()) {
+            if (await findItemBySourceUrl(db, user.id, sourceUrl)) {
+              known += 1;
+              continue;
+            }
+            const fields = { type: "link" as const, sourceUrl, rawText: capture.rawText };
+            // The first link keeps the message id (webhook retries hit it); the link check covers the rest.
+            const { item, created } =
+              i === 0
+                ? await saveTelegramItem(db, user.id, {
+                    ...fields,
+                    telegramMessageId: ctx.message.message_id,
+                  })
+                : { item: await createItem(db, user.id, fields), created: true };
+            if (!created) {
+              known += 1;
+              continue;
+            }
+            saved += 1;
+            await queue(item);
+          }
+          logger.info({ links: urls.length, saved, known }, "links captured");
+          await ctx.reply(TEXT.links(saved, known), {
+            reply_parameters: { message_id: ctx.message.message_id },
+          });
+          return;
+        }
+        const earlier = await findItemBySourceUrl(db, user.id, capture.sourceUrl);
+        if (earlier && earlier.telegramMessageId !== ctx.message.message_id) {
+          logger.info({ itemId: earlier.id }, "link already saved");
+          await ctx.reply(TEXT.duplicateLink(titleOf(earlier)), {
+            reply_parameters: { message_id: ctx.message.message_id },
+          });
+          return;
+        }
       }
       const { item, created } = await saveTelegramItem(db, user.id, {
         ...capture,

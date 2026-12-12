@@ -75,6 +75,23 @@ describe("processItem", () => {
     await expect(processItem(d, item.id)).resolves.toBe("skipped");
   });
 
+  it("reads a GitHub file from its raw Markdown copy", async () => {
+    const fetchPage = vi.fn(async () => "---\nname: better-ui\n---\n\n# Better UI\n\nUse spacing.");
+    const d = deps({ fetchPage });
+    const item = await createItem(handle.db, userId, {
+      type: "link",
+      sourceUrl: "https://github.com/jakubkrehel/skills/blob/main/skills/better-ui/SKILL.md",
+    });
+    await expect(processItem(d, item.id)).resolves.toBe("ready");
+    expect(fetchPage).toHaveBeenCalledWith(
+      "https://raw.githubusercontent.com/jakubkrehel/skills/main/skills/better-ui/SKILL.md",
+    );
+    expect(d.ai.calls[0]?.input).toContain("Заголовок страницы: better-ui");
+    expect((await getItem(handle.db, userId, item.id))?.cleanText).toContain(
+      "# Better UI\n\nUse spacing.",
+    );
+  });
+
   it("turns the bot's saved reply into title, tags and folder", async () => {
     const editMessage = vi.fn(async () => undefined);
     const d = deps({ editMessage });

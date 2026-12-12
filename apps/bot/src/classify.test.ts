@@ -1,6 +1,6 @@
 import type { Message } from "grammy/types";
 import { describe, expect, it } from "vitest";
-import { classifyMessage } from "./classify";
+import { classifyMessage, linkUrls, normalizeUrl } from "./classify";
 
 const msg = (m: Partial<Message>) => ({ message_id: 1, date: 0, ...m }) as Message;
 
@@ -112,5 +112,28 @@ describe("classifyMessage", () => {
   it("returns null for empty text and unsupported media", () => {
     expect(classifyMessage(msg({ text: "   " }))).toBeNull();
     expect(classifyMessage(msg({ photo: [] }))).toBeNull();
+  });
+});
+
+describe("linkUrls", () => {
+  it("lists every link once, in order", () => {
+    const text = "a.dev/x b.dev c.dev/x#top a.dev/x/";
+    const entities = ["a.dev/x", "b.dev", "c.dev/x#top", "a.dev/x/"].map((u) => ({
+      type: "url" as const,
+      offset: text.indexOf(u),
+      length: u.length,
+    }));
+    expect(linkUrls(msg({ text, entities }))).toEqual([
+      "https://a.dev/x",
+      "https://b.dev/",
+      "https://c.dev/x",
+    ]);
+  });
+});
+
+describe("normalizeUrl", () => {
+  it("drops fragments, tracking and trailing slashes", () => {
+    expect(normalizeUrl("https://x.dev/a/?utm_source=tg&id=2#h")).toBe("https://x.dev/a?id=2");
+    expect(normalizeUrl("https://impeccable.style/")).toBe("https://impeccable.style/");
   });
 });

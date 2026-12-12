@@ -78,6 +78,21 @@ export async function saveTelegramItem(
   return { item: existing, created: false };
 }
 
+/** The user's earlier item saved from this exact link, if any; used to skip duplicates. */
+export async function findItemBySourceUrl(
+  db: Database,
+  userId: string,
+  sourceUrl: string,
+): Promise<Item | undefined> {
+  const [item] = await db
+    .select()
+    .from(items)
+    .where(and(eq(items.userId, userId), eq(items.sourceUrl, sourceUrl)))
+    .orderBy(items.createdAt)
+    .limit(1);
+  return item;
+}
+
 /** Remembers the bot's confirmation, so a reply to it finds the item. */
 export async function setBotReplyId(
   db: Database,

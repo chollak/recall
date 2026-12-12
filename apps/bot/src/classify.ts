@@ -10,6 +10,25 @@ export type Capture =
 /** Longer comments around a URL make the message a note that mentions a link, not a bookmark. */
 const LINK_COMMENT_LIMIT = 280;
 
+/** Up to this many links of one message become separate records. */
+export const MAX_LINKS_PER_MESSAGE = 10;
+
+/** One spelling per page: no #fragment, no utm_* tracking, no trailing slash on a path. */
+export function normalizeUrl(url: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return url;
+  }
+  parsed.hash = "";
+  for (const key of [...parsed.searchParams.keys()]) {
+    if (/^utm_/i.test(key)) parsed.searchParams.delete(key);
+  }
+  if (parsed.pathname.length > 1) parsed.pathname = parsed.pathname.replace(/\/+$/, "");
+  return parsed.href;
+}
+
 function urlsIn(text: string, entities: MessageEntity[] | undefined): string[] {
   const urls: string[] = [];
   for (const entity of entities ?? []) {
@@ -20,7 +39,7 @@ function urlsIn(text: string, entities: MessageEntity[] | undefined): string[] {
       urls.push(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
     }
   }
-  return urls;
+  return [...new Set(urls.map(normalizeUrl))];
 }
 
 function stripUrls(text: string, entities: MessageEntity[] | undefined): string {
@@ -30,6 +49,15 @@ function stripUrls(text: string, entities: MessageEntity[] | undefined): string 
     .sort((a, b) => b.offset - a.offset);
   for (const e of ranges) rest = rest.slice(0, e.offset) + rest.slice(e.offset + e.length);
   return rest.trim();
+}
+
+/**
+ * Every link of a message saved as a bookmark, in order, without repeats. A message with
+ * several links is several bookmarks sharing the user's comment.
+ */
+export function linkUrls(message: Message): string[] {
+  const text = message.text ?? message.caption ?? "";
+  return urlsIn(text, message.entities ?? message.caption_entities).slice(0, MAX_LINKS_PER_MESSAGE);
 }
 
 /** Pure mapping from a Telegram message to a capture; `null` means we can't save it yet. */
