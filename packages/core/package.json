@@ -16,6 +16,7 @@
     "./thoughts": "./src/thoughts.ts",
     "./topics": "./src/topics.ts",
     "./topic-lint": "./src/topic-lint.ts",
+    "./topic-export": "./src/topic-export.ts",
     "./brief": "./src/brief.ts",
     "./secret-box": "./src/secret-box.ts",
     "./family": "./src/family.ts",

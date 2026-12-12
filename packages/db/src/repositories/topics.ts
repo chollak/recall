@@ -380,3 +380,35 @@ export async function topicLintStats(
       .map(({ id, title }) => ({ id, title })),
   };
 }
+
+/** Every page with its text and citations, for the Markdown export. */
+export async function listTopicsForExport(db: Database, userId: string) {
+  const [pages, sources] = await Promise.all([
+    db
+      .select({
+        id: topics.id,
+        parentId: topics.parentId,
+        title: topics.title,
+        summary: topics.summary,
+        body: topics.body,
+        writtenAt: topics.writtenAt,
+      })
+      .from(topics)
+      .where(eq(topics.userId, userId))
+      .orderBy(asc(topics.title)),
+    db
+      .select({
+        topicId: topicSources.topicId,
+        ref: topicSources.ref,
+        title: thoughts.title,
+        sourceTitle: items.title,
+        url: items.sourceUrl,
+      })
+      .from(topicSources)
+      .innerJoin(topics, eq(topics.id, topicSources.topicId))
+      .innerJoin(thoughts, eq(thoughts.id, topicSources.thoughtId))
+      .innerJoin(items, eq(items.id, thoughts.itemId))
+      .where(eq(topics.userId, userId)),
+  ]);
+  return { pages, sources };
+}

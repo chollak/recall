@@ -13,6 +13,7 @@ import {
   listTopicBacklinks,
   listTopicSources,
   listTopics,
+  listTopicsForExport,
   listTopicsOfThought,
   markItemTopics,
   maxTopicRef,
@@ -166,6 +167,14 @@ describe("topics", () => {
       ["Service-credit", 2],
       ["Глоссарий", 0],
     ]);
+
+    const exported = await listTopicsForExport(handle.db, user.id);
+    expect(exported.pages.map((p) => p.title)).toEqual(["Service-credit", "Глоссарий"]);
+    expect(exported.sources.map((s) => [s.ref, s.title, s.sourceTitle]).sort()).toEqual([
+      [1, "Скоринг для ИП", "Статья"],
+      [2, "Лимиты", "Статья"],
+    ]);
+    expect((await listTopicsForExport(handle.db, other.id)).pages).toEqual([]);
 
     await markItemTopics(handle.db, user.id, item.id);
     expect(await listItemsWithoutTopics(handle.db, 50)).not.toContainEqual({

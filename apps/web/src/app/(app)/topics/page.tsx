@@ -26,6 +26,16 @@ export default async function TopicsPage() {
         </p>
       </div>
 
+      {tree.length > 0 && (
+        <a
+          href="/api/export/topics"
+          download
+          className="self-start rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100"
+        >
+          ⬇ Скачать для Obsidian (.zip)
+        </a>
+      )}
+
       {tree.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-neutral-300 p-8 text-center text-neutral-600">
           Тем пока нет. Они появятся сами, когда из записей выделятся первые мысли. Старые записи
