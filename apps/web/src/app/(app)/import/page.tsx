@@ -40,7 +40,7 @@ export default async function ImportPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-xl font-semibold">Настройки</h1>
+      <h1 className="text-2xl font-semibold text-neutral-900">Настройки</h1>
       <ContactsSection
         account={account}
         notice={first(params.contacts)}
@@ -80,53 +80,60 @@ export default async function ImportPage({
           </label>
           <button
             type="submit"
-            className="rounded-xl border border-neutral-300 px-4 py-2 hover:bg-neutral-100"
+            className="rounded-xl border border-neutral-300 px-4 py-2 transition-colors hover:bg-neutral-100"
           >
             Сохранить
           </button>
         </form>
       </section>
-      <h2 className="-mb-4 font-medium">Импорт</h2>
-      <div className="flex flex-col gap-2 text-sm text-neutral-600">
-        <p>
-          <b>Закладки браузера.</b> Chrome: Закладки → Диспетчер закладок → ⋮ → Экспорт. Safari:
-          Файл → Экспорт → Закладки. Получится HTML-файл.
-        </p>
-        <p>
-          <b>Избранное Telegram.</b> Telegram Desktop → Избранное → ⋮ → Экспорт истории чата, формат
-          JSON. Загрузите файл result.json.
-        </p>
-        <p>
-          За раз до {MAX_IMPORT_ITEMS} записей. Ссылки, которые уже есть в базе, пропускаем. ИИ
-          разберёт всё в фоне, это займёт несколько минут.
-        </p>
-      </div>
-      {error ? (
-        <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
-      ) : null}
-      {Number.isFinite(created) ? (
-        <p className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">
-          Добавлено: {created}. Уже было: {skipped}. Новые записи появятся в ленте по мере разбора.
-        </p>
-      ) : null}
-      <form
-        action="/api/import"
-        method="post"
-        encType="multipart/form-data"
-        className="flex flex-wrap items-center gap-3"
-      >
-        <input
-          type="file"
-          name="file"
-          accept=".html,.htm,.json"
-          required
-          aria-label="Файл для импорта"
-          className="min-w-0 flex-1 text-sm file:mr-3 file:rounded-lg file:border file:border-neutral-300 file:bg-white file:px-3 file:py-2 file:text-sm file:text-neutral-700"
-        />
-        <button type="submit" className="rounded-lg bg-neutral-900 px-4 py-2 text-white">
-          Загрузить
-        </button>
-      </form>
+      <section className="flex flex-col gap-3 rounded-2xl border border-neutral-200 bg-white p-4">
+        <h2 className="font-medium">Импорт закладок и Избранного</h2>
+        <div className="flex flex-col gap-2 text-sm text-neutral-600">
+          <p>
+            <b>Закладки браузера.</b> Chrome: Закладки → Диспетчер закладок → ⋮ → Экспорт. Safari:
+            Файл → Экспорт → Закладки. Получится HTML-файл.
+          </p>
+          <p>
+            <b>Избранное Telegram.</b> Telegram Desktop → Избранное → ⋮ → Экспорт истории чата,
+            формат JSON. Загрузите файл result.json.
+          </p>
+          <p>
+            За раз до {MAX_IMPORT_ITEMS} записей. Ссылки, которые уже есть в базе, пропускаем. ИИ
+            разберёт всё в фоне, это займёт несколько минут.
+          </p>
+        </div>
+        {error ? (
+          <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+        ) : null}
+        {Number.isFinite(created) ? (
+          <p className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">
+            Добавлено: {created}. Уже было: {skipped}. Новые записи появятся в ленте по мере
+            разбора.
+          </p>
+        ) : null}
+        <form
+          action="/api/import"
+          method="post"
+          encType="multipart/form-data"
+          className="flex flex-wrap items-center gap-3"
+        >
+          <input
+            type="file"
+            name="file"
+            accept=".html,.htm,.json"
+            required
+            aria-label="Файл для импорта"
+            className="min-w-0 flex-1 text-sm file:mr-3 file:rounded-lg file:border file:border-neutral-300 file:bg-white file:px-3 file:py-2 file:text-sm file:text-neutral-700"
+          />
+          <button
+            type="submit"
+            className="flex items-center gap-2 rounded-xl bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-800"
+          >
+            <Icon name="upload" />
+            Загрузить
+          </button>
+        </form>
+      </section>
       <section className="flex flex-col gap-2 border-t border-neutral-200 pt-6 text-sm">
         <h2 className="font-medium">Демо-данные</h2>
         <p className="text-neutral-600">
@@ -140,12 +147,18 @@ export default async function ImportPage({
         ) : null}
         <div className="flex gap-3">
           <form action={addDemo}>
-            <button type="submit" className="rounded-lg border border-neutral-300 px-4 py-2">
+            <button
+              type="submit"
+              className="rounded-xl border border-neutral-300 px-4 py-2 transition-colors hover:bg-neutral-100"
+            >
               Добавить демо
             </button>
           </form>
           <form action={removeDemo}>
-            <button type="submit" className="rounded-lg border border-neutral-300 px-4 py-2">
+            <button
+              type="submit"
+              className="rounded-xl border border-neutral-300 px-4 py-2 transition-colors hover:bg-neutral-100"
+            >
               Удалить демо
             </button>
           </form>
@@ -158,7 +171,7 @@ export default async function ImportPage({
         </p>
         <a
           href="/api/export"
-          className="self-start rounded-lg border border-neutral-300 px-4 py-2 hover:bg-neutral-100"
+          className="self-start rounded-xl border border-neutral-300 px-4 py-2 transition-colors hover:bg-neutral-100"
         >
           Скачать всё (JSON)
         </a>
@@ -182,9 +195,9 @@ export default async function ImportPage({
               required
               autoComplete="off"
               aria-label="Подтверждение"
-              className="rounded-md border border-neutral-300 px-2 py-1"
+              className="rounded-lg border border-neutral-300 bg-white px-3 py-2"
             />
-            <button type="submit" className="rounded-md bg-red-600 px-3 py-1 text-white">
+            <button type="submit" className="rounded-lg bg-red-600 px-4 py-2 text-white">
               Удалить всё
             </button>
           </form>

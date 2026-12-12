@@ -20,7 +20,7 @@ export default async function InboxPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-baseline justify-between gap-4">
-        <h1 className="text-xl font-semibold">
+        <h1 className="text-2xl font-semibold text-neutral-900">
           Входящие {items.length > 0 && <span className="text-neutral-500">{items.length}</span>}
         </h1>
         {items.length > 1 && (

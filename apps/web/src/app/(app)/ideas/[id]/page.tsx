@@ -3,13 +3,14 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
+import { Icon } from "../../icons";
 import { decide, rewordThought, saveTake } from "../actions";
 import { hostOf, RELATION_LABEL, shortDate } from "../thought-view";
 
 export const metadata = { title: "Мысль · Recall" };
 
 const button =
-  "rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100 active:scale-[0.98] transition";
+  "rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm text-neutral-700 transition-colors hover:bg-neutral-100";
 const field =
   "w-full rounded-xl border border-neutral-300 bg-neutral-50 p-3 text-base focus:border-neutral-500";
 
@@ -28,8 +29,12 @@ export default async function ThoughtPage({ params }: { params: Promise<{ id: st
 
   return (
     <article className="flex flex-col gap-6 [overflow-wrap:anywhere]">
-      <a href="/ideas" className="text-sm text-neutral-500 hover:text-neutral-900">
-        ← Все идеи
+      <a
+        href="/ideas"
+        className="flex items-center gap-1.5 self-start text-sm text-neutral-500 hover:text-neutral-900"
+      >
+        <Icon name="arrowLeft" />
+        Все идеи
       </a>
 
       <header>
@@ -48,14 +53,19 @@ export default async function ThoughtPage({ params }: { params: Promise<{ id: st
       </header>
 
       <section className="rounded-2xl bg-amber-50 p-4">
-        <h2 className="text-sm font-medium text-amber-900">💬 Моё мнение</h2>
+        <h2 className="flex items-center gap-1.5 text-sm font-medium text-amber-900">
+          <Icon name="chat" />
+          <label htmlFor="take">Моё мнение</label>
+        </h2>
         <form action={saveTake} className="mt-2 flex flex-col gap-2">
           <input type="hidden" name="thoughtId" value={thought.id} />
           <textarea
+            id="take"
             name="take"
             rows={3}
             defaultValue={thought.userTake ?? ""}
             placeholder="Согласны? Где это пригодится? Что было у вас?"
+            autoComplete="off"
             className={field}
           />
           <button type="submit" className={`${button} self-start`}>
@@ -140,8 +150,14 @@ export default async function ThoughtPage({ params }: { params: Promise<{ id: st
       <form action={decide} className="flex flex-wrap gap-2">
         <input type="hidden" name="thoughtId" value={thought.id} />
         {thought.status !== "kept" && (
-          <button type="submit" name="decision" value="kept" className={button}>
-            ✓ Взять в мои идеи
+          <button
+            type="submit"
+            name="decision"
+            value="kept"
+            className={`${button} flex items-center gap-1.5`}
+          >
+            <Icon name="check" />
+            Взять в мои идеи
           </button>
         )}
         {thought.status !== "dismissed" && (

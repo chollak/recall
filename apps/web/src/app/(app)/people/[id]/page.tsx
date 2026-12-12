@@ -9,6 +9,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
+import { Icon } from "../../icons";
 import { editPerson, removePerson } from "../actions";
 import { introRequestLink } from "../filter";
 import { PersonManage } from "../person-forms";
@@ -36,11 +37,15 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
 
   return (
     <article className="flex flex-col gap-4 [overflow-wrap:anywhere]">
-      <a href="/people" className="text-sm text-neutral-500 hover:text-black">
-        ← Люди
+      <a
+        href="/people"
+        className="flex items-center gap-1.5 self-start text-sm text-neutral-500 hover:text-neutral-900"
+      >
+        <Icon name="arrowLeft" />
+        Люди
       </a>
       <header>
-        <h1 className="text-xl font-semibold">{person.name}</h1>
+        <h1 className="text-2xl font-semibold text-neutral-900">{person.name}</h1>
         <p className="text-sm text-neutral-500">
           {person.knownDirectly ? "знакомы лично" : "через знакомых"}
           {person.aliases.length > 0 && ` · ещё зовут: ${person.aliases.join(", ")}`}

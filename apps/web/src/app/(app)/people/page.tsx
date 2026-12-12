@@ -35,7 +35,7 @@ export default async function PeoplePage({
   if (everyone.length === 0) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-xl font-semibold">Люди</h1>
+        <h1 className="text-2xl font-semibold text-neutral-900">Люди</h1>
         <div className="rounded-xl border border-dashed border-neutral-300 p-8 text-center">
           <p className="font-medium">Здесь появятся люди</p>
           <p className="mt-2 text-neutral-600">
@@ -58,8 +58,8 @@ export default async function PeoplePage({
   return (
     <div className="flex flex-col gap-4">
       <PeopleTabs current="list" />
-      <h1 className="text-xl font-semibold">
-        Люди <span className="text-neutral-500">{everyone.length}</span>
+      <h1 className="text-2xl font-semibold text-neutral-900">
+        Люди <span className="text-neutral-400 tabular-nums">{everyone.length}</span>
       </h1>
       <form action="/people" className="flex gap-2">
         <input

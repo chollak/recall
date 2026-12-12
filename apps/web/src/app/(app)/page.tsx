@@ -7,6 +7,7 @@ import {
   pickThoughtsToResurface,
 } from "@recall/db";
 import { displayTitle, KIND_DOT, KIND_LABEL, TYPE_LABEL } from "@/server/item-view";
+import { plural } from "@/server/plural";
 import { getBotUsername, getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
 import { splitReminders } from "@/server/today";
@@ -20,7 +21,7 @@ export const metadata = { title: "Сегодня · Recall" };
 const WEEK_MS = 7 * 86_400_000;
 
 const button =
-  "rounded-full border border-neutral-300 bg-white px-3 py-1 text-xs text-neutral-700 hover:bg-neutral-100";
+  "min-h-9 rounded-full border border-neutral-300 bg-white px-3.5 text-sm text-neutral-700 transition-colors hover:bg-neutral-100";
 
 function Section({
   title,
@@ -145,7 +146,7 @@ export default async function TodayPage() {
           </ul>
           {waiting > proposed.length && (
             <a href="/" className="self-start text-sm text-neutral-500 hover:text-neutral-900">
-              Показать следующие ({waiting - proposed.length}) →
+              Показать следующие ({waiting - proposed.length})
             </a>
           )}
         </Section>
@@ -230,14 +231,6 @@ export default async function TodayPage() {
   );
 }
 
-function plural(n: number, [one, few, many]: [string, string, string]): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return one;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
-  return many;
-}
-
 /** First visit: what the product does, in three steps, with the bot one tap away. */
 function Welcome({ bot }: { bot: string }) {
   const steps = [
@@ -277,7 +270,7 @@ function Welcome({ bot }: { bot: string }) {
       </ol>
       <a
         href={`https://t.me/${bot}`}
-        className="rounded-xl bg-neutral-900 px-5 py-3 text-center font-medium text-white active:scale-[0.98]"
+        className="rounded-xl bg-neutral-900 px-5 py-3 text-center font-medium text-white transition-transform active:scale-[0.98]"
       >
         Открыть бота в Telegram
       </a>
