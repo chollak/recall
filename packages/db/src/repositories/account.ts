@@ -9,6 +9,7 @@ import {
   reminders,
   tags,
   thoughts,
+  topics,
 } from "../schema";
 
 export const EXPORT_VERSION = 1;
@@ -95,7 +96,7 @@ export async function exportUserData(db: Database, userId: string) {
 export type UserExport = Awaited<ReturnType<typeof exportUserData>>;
 
 /**
- * Deletes every record, person, tag, reminder and digest of the user. The account, its sign-in
+ * Deletes every record, topic page, person, tag, reminder and digest of the user. The account, its sign-in
  * sessions and the AI cost log stay, so the user can keep using the bot.
  */
 export async function wipeUserData(
@@ -114,6 +115,7 @@ export async function wipeUserData(
     await tx.delete(tags).where(eq(tags.userId, userId));
     await tx.delete(reminders).where(eq(reminders.userId, userId));
     await tx.delete(digests).where(eq(digests.userId, userId));
+    await tx.delete(topics).where(eq(topics.userId, userId));
     return { items: deletedItems.length, people: deletedPeople.length };
   });
 }
