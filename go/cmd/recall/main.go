@@ -17,6 +17,7 @@ import (
 	"github.com/chollak/recall/go/internal/ai"
 	"github.com/chollak/recall/go/internal/config"
 	"github.com/chollak/recall/go/internal/contacts"
+	"github.com/chollak/recall/go/internal/extract"
 	"github.com/chollak/recall/go/internal/jobs"
 	"github.com/chollak/recall/go/internal/logx"
 	"github.com/chollak/recall/go/internal/store"
@@ -67,9 +68,17 @@ func run() error {
 			return fmt.Errorf("credentials key: %w", err)
 		}
 	}
-	if list := buildJobs(enabled, db, provider, telegram.New(cfg.TelegramToken), box, log); len(list) > 0 {
+	bot := telegram.New(cfg.TelegramToken)
+	if list := buildJobs(enabled, db, provider, bot, box, log); len(list) > 0 {
 		log.Info("jobs enabled", "jobs", cfg.GoJobs)
 		go jobs.Loop(ctx, log, time.Minute, list)
+	}
+	// New records are picked up within seconds: people wait for the bot's "saved" reply.
+	if enabled["items"] {
+		deps := jobs.ItemDeps{DB: db, AI: provider, Pages: extract.NewFetcher(false), Bot: bot, Log: log}
+		go jobs.Loop(ctx, log, 5*time.Second, []jobs.Job{{Name: "items", Run: func(ctx context.Context, now time.Time) (int, error) {
+			return jobs.ProcessItems(ctx, deps, now)
+		}}})
 	}
 
 	srv := &http.Server{

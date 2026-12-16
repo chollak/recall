@@ -103,8 +103,13 @@ const processDeps = {
   },
 };
 
+/** Jobs the Go backend runs now; this worker leaves them alone (GO_JOBS). */
+const handedToGo = goJobs(env.GO_JOBS);
+if (handedToGo.size > 0) logger.info({ jobs: [...handedToGo] }, "jobs handed to the Go backend");
+
 await boss.work<ProcessItemJob>(PROCESS_ITEM_QUEUE, { batchSize: 1 }, async ([job]) => {
-  if (!job) return;
+  // The Go backend polls new records itself; the job is acknowledged and dropped here.
+  if (!job || handedToGo.has("items")) return;
   const { itemId } = processItemJob.parse(job.data);
   await runWithContext({ requestId: `job-${job.id}` }, () =>
     withSpan("process_item", { item_id: itemId }, () => processItem(processDeps, itemId)),
@@ -146,22 +151,20 @@ const sweep = setInterval(() => {
   });
 }, SWEEP_MS);
 
-/** Jobs the Go backend runs now; this worker leaves them alone (GO_JOBS). */
-const handedToGo = goJobs(env.GO_JOBS);
-if (handedToGo.size > 0) logger.info({ jobs: [...handedToGo] }, "jobs handed to the Go backend");
-
 /** Longer than a job's 300 s expiry, so a live job is never taken away from its worker. */
 const STUCK_MS = 10 * 60_000;
 
 async function runSweep() {
-  const released = await releaseStuckItems(database.db, new Date(Date.now() - STUCK_MS));
-  if (released) logger.warn({ count: released }, "released items stuck in processing");
-  const ids = await listStaleNewItemIds(database.db, {
-    olderThan: new Date(Date.now() - SWEEP_MS),
-    types: ALL_TYPES,
-  });
-  for (const id of ids) await enqueueProcessItem(boss, id);
-  if (ids.length) logger.info({ count: ids.length }, "re-queued stale items");
+  if (!handedToGo.has("items")) {
+    const released = await releaseStuckItems(database.db, new Date(Date.now() - STUCK_MS));
+    if (released) logger.warn({ count: released }, "released items stuck in processing");
+    const ids = await listStaleNewItemIds(database.db, {
+      olderThan: new Date(Date.now() - SWEEP_MS),
+      types: ALL_TYPES,
+    });
+    for (const id of ids) await enqueueProcessItem(boss, id);
+    if (ids.length) logger.info({ count: ids.length }, "re-queued stale items");
+  }
   if (!handedToGo.has("reminders")) {
     const reminded = await deliverDueReminders({ ...deps, sendMessage: deps.sendMessage });
     if (reminded) logger.info({ count: reminded }, "reminders sent");
