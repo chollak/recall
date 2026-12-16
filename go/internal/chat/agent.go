@@ -79,10 +79,15 @@ func (s *asker) tools() []agent.Tool {
 			Run:         s.searchNotes},
 		{Name: "topic_pages", Effect: agent.Read, Untrusted: true, Params: queryParams,
 			Description: "Страницы тем, которые Recall ведёт сам: сводка всего, что известно по теме.",
-			Run:         s.withVector(func(ctx context.Context, v []float32) (string, error) { t, _, err := describeTopics(ctx, s.db, s.userID, v); return t, err })},
+			Run: s.withVector(func(ctx context.Context, v []float32) (string, error) {
+				t, _, err := describeTopics(ctx, s.db, s.userID, v)
+				return t, err
+			})},
 		{Name: "thoughts", Effect: agent.Read, Untrusted: true, Params: queryParams,
 			Description: "Мысли пользователя, выделенные из записей, и его мнение о них.",
-			Run:         s.withVector(func(ctx context.Context, v []float32) (string, error) { return describeThoughts(ctx, s.db, s.userID, v) })},
+			Run: s.withVector(func(ctx context.Context, v []float32) (string, error) {
+				return describeThoughts(ctx, s.db, s.userID, v)
+			})},
 		{Name: "people", Effect: agent.Read, Untrusted: true, Params: noParams,
 			Description: "Люди из контактов и записей: кто чем занимается и через кого с ними связаться.",
 			Run: func(ctx context.Context, _ json.RawMessage) (string, error) {
