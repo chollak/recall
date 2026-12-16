@@ -38,13 +38,7 @@ const MaxText = 4096
 func (c *Client) Send(ctx context.Context, chatID int64, text string, buttons [][]Button) (int64, error) {
 	payload := map[string]any{"chat_id": chatID, "text": truncate(text, MaxText)}
 	if len(buttons) > 0 {
-		rows := make([][]map[string]string, len(buttons))
-		for i, row := range buttons {
-			for _, b := range row {
-				rows[i] = append(rows[i], map[string]string{"text": b.Text, "callback_data": b.Data})
-			}
-		}
-		payload["reply_markup"] = map[string]any{"inline_keyboard": rows}
+		payload["reply_markup"] = keyboard(buttons)
 	}
 	var result struct {
 		MessageID int64 `json:"message_id"`
@@ -96,4 +90,23 @@ func truncate(s string, max int) string {
 	}
 	r := []rune(s)
 	return string(r[:max])
+}
+
+func keyboard(buttons [][]Button) map[string]any {
+	rows := make([][]map[string]string, 0, len(buttons))
+	for _, row := range buttons {
+		var r []map[string]string
+		for _, b := range row {
+			r = append(r, map[string]string{"text": b.Text, "callback_data": b.Data})
+		}
+		rows = append(rows, r)
+	}
+	return map[string]any{"inline_keyboard": rows}
+}
+
+// EditButtons replaces a message's text and its buttons; no buttons removes them.
+func (c *Client) EditButtons(ctx context.Context, chatID, messageID int64, text string, buttons [][]Button) error {
+	return c.call(ctx, "editMessageText", map[string]any{
+		"chat_id": chatID, "message_id": messageID, "text": truncate(text, MaxText), "reply_markup": keyboard(buttons),
+	}, nil)
 }

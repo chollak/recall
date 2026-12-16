@@ -23,6 +23,15 @@ type Message struct {
 	Audio           *Media        `json:"audio,omitempty"`
 	ForwardOrigin   *Origin       `json:"forward_origin,omitempty"`
 	ReplyTo         *ReplyMessage `json:"reply_to_message,omitempty"`
+	ReplyMarkup     *Markup       `json:"reply_markup,omitempty"`
+}
+
+// Markup is the inline keyboard under a bot message.
+type Markup struct {
+	InlineKeyboard [][]struct {
+		Text         string `json:"text"`
+		CallbackData string `json:"callback_data"`
+	} `json:"inline_keyboard"`
 }
 
 // ReplyMessage is the message being replied to; only its id matters.

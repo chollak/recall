@@ -9,6 +9,7 @@ const (
 	textAskUsage        = "Напишите вопрос после команды, например: /ask что я сохранял про поиск?"
 	textAskUnavailable  = "Вопросы к базе пока недоступны."
 	textAskFailed       = "Не получилось ответить, попробуйте ещё раз через минуту."
+	textUndoGone        = "Это уже отменено."
 	textLoginOK         = "Готово, вы вошли. Вернитесь в браузер, страница откроется сама."
 	textLoginExpired    = "Ссылка для входа устарела. Обновите страницу входа и нажмите кнопку ещё раз."
 	textUnsupported     = "Пока я умею сохранять текст, ссылки, голосовые и посты из каналов."
@@ -69,3 +70,5 @@ func textEdited(title string) string {
 func textTakeSaved(title string) string {
 	return fmt.Sprintf("💬 Записал ваше мнение к мысли «%s».", title)
 }
+
+func textUndone(summary string) string { return "↩️ Отменил: " + summary }

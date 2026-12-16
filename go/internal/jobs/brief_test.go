@@ -50,6 +50,9 @@ func TestSendMorningBriefs(t *testing.T) {
 	now := time.Date(2031, 3, 4, 5, 30, 0, 0, time.UTC)
 	withThought := briefUser(t, db, 881001, 10)
 	quiet := briefUser(t, db, 881002, 10)
+	merged := briefUser(t, db, 881003, 10)
+	_, _ = db.Exec(ctx, `delete from ai_actions where user_id = $1`, merged)
+	_, _ = db.Exec(ctx, `insert into ai_actions (user_id, kind, summary, undo) values ($1, 'merge_people', 'Склеил «А» с «А Б»', '{}')`, merged)
 	oldThought(t, db, withThought, "Старая мысль "+t.Name())
 	_ = quiet
 	f := ai.NewFake().RespondWith("brief_question", map[string]string{"question": "Где применить?"})
@@ -79,6 +82,17 @@ func TestSendMorningBriefs(t *testing.T) {
 	}
 	if len(mine) != 1 || !strings.Contains(mine[0], "Старая мысль") || !strings.Contains(mine[0], "Вопрос дня: Где применить?") {
 		t.Fatalf("got %q", mine)
+	}
+	var report []string
+	for i, c := range ok.chats {
+		if c == 881003 {
+			report = append(report, ok.texts[i])
+		}
+	}
+	var unreported int
+	_ = db.QueryRow(ctx, `select count(*) from ai_actions where user_id = $1 and reported_at is null`, merged).Scan(&unreported)
+	if len(report) != 1 || report[0] != "🤖 Что я сделал сам:\n1. Склеил «А» с «А Б»" || unreported != 0 {
+		t.Fatalf("report %q unreported=%d", report, unreported)
 	}
 	var shown int
 	_ = db.QueryRow(ctx, `select show_count from thoughts where user_id = $1`, withThought).Scan(&shown)
