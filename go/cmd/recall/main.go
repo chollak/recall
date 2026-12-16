@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -40,7 +41,20 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	log := logx.New(os.Stdout, cfg.LogLevel, "recall-go")
+	var out io.Writer = os.Stdout
+	if cfg.Production && cfg.BetterStackToken != "" && cfg.BetterStackHost != "" {
+		shipper := logx.NewShipper(cfg.BetterStackHost, cfg.BetterStackToken, func(err error) {
+			// Not through slog: a failing shipper must not feed itself.
+			fmt.Fprintf(os.Stderr, "log shipping: %v\n", err)
+		})
+		defer func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			shipper.Close(ctx)
+		}()
+		out = io.MultiWriter(os.Stdout, shipper)
+	}
+	log := logx.New(out, cfg.LogLevel, "recall-go")
 	slog.SetDefault(log)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

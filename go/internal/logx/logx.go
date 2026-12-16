@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"io"
 	"log/slog"
+	"strings"
 )
 
 type ctxKey int
@@ -22,11 +23,28 @@ type Fields struct {
 }
 
 // New returns a JSON logger at level (debug, info, warn, error) tagged with the service name.
+// Keys match the Node services' pino lines (dt, level in lower case, message), so one
+// Better Stack source reads both.
 func New(w io.Writer, level, service string) *slog.Logger {
 	var lv slog.Level
 	_ = lv.UnmarshalText([]byte(level))
-	h := slog.NewJSONHandler(w, &slog.HandlerOptions{Level: lv})
+	h := slog.NewJSONHandler(w, &slog.HandlerOptions{Level: lv, ReplaceAttr: nodeKeys})
 	return slog.New(contextHandler{h}).With("service", service)
+}
+
+func nodeKeys(groups []string, a slog.Attr) slog.Attr {
+	if len(groups) > 0 {
+		return a
+	}
+	switch a.Key {
+	case slog.TimeKey:
+		a.Key = "dt"
+	case slog.MessageKey:
+		a.Key = "message"
+	case slog.LevelKey:
+		a.Value = slog.StringValue(strings.ToLower(a.Value.String()))
+	}
+	return a
 }
 
 // NewRequestID returns 16 random hex characters.

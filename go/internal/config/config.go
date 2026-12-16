@@ -27,6 +27,9 @@ type Config struct {
 	// CredentialsKey seals stored app passwords: CREDENTIALS_KEY, else
 	// TELEGRAM_WEBHOOK_SECRET, like credentialsSecret in packages/core. Empty: no contacts sync.
 	CredentialsKey string
+	// BetterStackToken and BetterStackHost ship logs to Better Stack in production, the
+	// same source the Node services use. Either empty: stdout only.
+	BetterStackToken, BetterStackHost string
 }
 
 // Load builds a Config from getenv (os.Getenv in main, a map in tests) and reports every
@@ -42,6 +45,8 @@ func Load(getenv func(string) string) (Config, error) {
 		TelegramToken: strings.TrimSpace(getenv("TELEGRAM_BOT_TOKEN")),
 		GoJobs:        strings.TrimSpace(getenv("GO_JOBS")),
 	}
+	cfg.BetterStackToken = strings.TrimSpace(getenv("BETTERSTACK_SOURCE_TOKEN"))
+	cfg.BetterStackHost = strings.TrimSpace(getenv("BETTERSTACK_INGESTING_HOST"))
 	cfg.CredentialsKey = orDefault(getenv("CREDENTIALS_KEY"), getenv("TELEGRAM_WEBHOOK_SECRET"))
 	var problems []error
 	if cfg.DatabaseURL == "" {
