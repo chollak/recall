@@ -20,6 +20,7 @@ type Topic struct {
 // TopicThought is a record's thought on its way into pages.
 type TopicThought struct {
 	ID, Title, Body, UserTake string
+	Observed                  time.Time // the record's date: when this was learned
 }
 
 // ErrTopicConflict: the page changed since it was read.
@@ -71,14 +72,15 @@ func MarkItemTopics(ctx context.Context, db *pgxpool.Pool, userID, itemID string
 
 // ListThoughtsForTopics is a record's thoughts that are not dismissed, oldest first.
 func ListThoughtsForTopics(ctx context.Context, db *pgxpool.Pool, userID, itemID string) ([]TopicThought, error) {
-	rows, err := db.Query(ctx, `select id, title, body, coalesce(user_take, '') from thoughts
-		where user_id = $1 and item_id = $2 and status <> 'dismissed' order by created_at`, userID, itemID)
+	rows, err := db.Query(ctx, `select t.id, t.title, t.body, coalesce(t.user_take, ''), i.created_at
+		from thoughts t join items i on i.id = t.item_id
+		where t.user_id = $1 and t.item_id = $2 and t.status <> 'dismissed' order by t.created_at`, userID, itemID)
 	if err != nil {
 		return nil, fmt.Errorf("list thoughts for topics: %w", err)
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (TopicThought, error) {
 		var t TopicThought
-		return t, r.Scan(&t.ID, &t.Title, &t.Body, &t.UserTake)
+		return t, r.Scan(&t.ID, &t.Title, &t.Body, &t.UserTake, &t.Observed)
 	})
 }
 
@@ -149,6 +151,8 @@ type TopicWrite struct {
 	Sources map[string]int
 	// LinkTitles are pages the text links to with [[ ]]; unknown titles are ignored.
 	LinkTitles []string
+	// Facts learned in this write, see FactWrite.
+	Facts []FactWrite
 }
 
 // WriteTopic creates or rewrites a page with its new citations and links, in one transaction.
@@ -202,6 +206,9 @@ func WriteTopic(ctx context.Context, db *pgxpool.Pool, userID string, w TopicWri
 				on conflict do nothing`, userID, t.ID, thoughtID, ref); err != nil {
 				return err
 			}
+		}
+		if err := writeFacts(ctx, tx, userID, t.ID, w.Facts, now); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `delete from topic_links where from_topic_id = $1`, t.ID); err != nil {
 			return err
