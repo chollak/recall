@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/chollak/recall/go/internal/ai"
 	"github.com/chollak/recall/go/internal/config"
+	"github.com/chollak/recall/go/internal/contacts"
 	"github.com/chollak/recall/go/internal/jobs"
 	"github.com/chollak/recall/go/internal/logx"
 	"github.com/chollak/recall/go/internal/store"
@@ -59,7 +61,13 @@ func run() error {
 		},
 		func(err error) { log.Warn("ai call not recorded", "err", err) },
 	)
-	if list := buildJobs(enabled, db, provider, telegram.New(cfg.TelegramToken), log); len(list) > 0 {
+	var box *contacts.SecretBox
+	if cfg.CredentialsKey != "" {
+		if box, err = contacts.NewSecretBox(cfg.CredentialsKey); err != nil {
+			return fmt.Errorf("credentials key: %w", err)
+		}
+	}
+	if list := buildJobs(enabled, db, provider, telegram.New(cfg.TelegramToken), box, log); len(list) > 0 {
 		log.Info("jobs enabled", "jobs", cfg.GoJobs)
 		go jobs.Loop(ctx, log, time.Minute, list)
 	}
@@ -87,8 +95,18 @@ func run() error {
 }
 
 // buildJobs returns the enabled jobs wired to their dependencies.
-func buildJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, tg jobs.Sender, log *slog.Logger) []jobs.Job {
+// The contacts sync needs the credentials key; without one it stays off, as in Node.
+func buildJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, tg jobs.Sender, box *contacts.SecretBox, log *slog.Logger) []jobs.Job {
 	var list []jobs.Job
+	if enabled["contacts"] && box == nil {
+		log.Warn("contacts job needs CREDENTIALS_KEY; it stays off")
+	}
+	if enabled["contacts"] && box != nil {
+		fetch := contacts.NewICloud().Fetch
+		list = append(list, jobs.Job{Name: "contacts", Run: func(ctx context.Context, now time.Time) (int, error) {
+			return jobs.SyncDueContacts(ctx, db, box, fetch, log, now)
+		}})
+	}
 	if enabled["brief"] {
 		list = append(list, jobs.Job{Name: "brief", Run: func(ctx context.Context, now time.Time) (int, error) {
 			return jobs.SendMorningBriefs(ctx, db, p, tg, log, now)

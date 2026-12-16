@@ -24,6 +24,9 @@ type Config struct {
 	TelegramToken string
 	// GoJobs is the raw GO_JOBS list; package jobs validates the names.
 	GoJobs string
+	// CredentialsKey seals stored app passwords: CREDENTIALS_KEY, else
+	// TELEGRAM_WEBHOOK_SECRET, like credentialsSecret in packages/core. Empty: no contacts sync.
+	CredentialsKey string
 }
 
 // Load builds a Config from getenv (os.Getenv in main, a map in tests) and reports every
@@ -39,6 +42,7 @@ func Load(getenv func(string) string) (Config, error) {
 		TelegramToken: strings.TrimSpace(getenv("TELEGRAM_BOT_TOKEN")),
 		GoJobs:        strings.TrimSpace(getenv("GO_JOBS")),
 	}
+	cfg.CredentialsKey = orDefault(getenv("CREDENTIALS_KEY"), getenv("TELEGRAM_WEBHOOK_SECRET"))
 	var problems []error
 	if cfg.DatabaseURL == "" {
 		problems = append(problems, errors.New("DATABASE_URL is required"))
