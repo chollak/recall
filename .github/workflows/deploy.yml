@@ -2,7 +2,13 @@ name: Image and deploy
 
 on:
   pull_request:
-    paths: [Dockerfile, .dockerignore, deploy/**, .github/workflows/deploy.yml, pnpm-lock.yaml]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - "deploy/**"
+      - "scripts/**"
+      - .github/workflows/deploy.yml
+      - pnpm-lock.yaml
   push:
     branches: [main]
   workflow_dispatch:

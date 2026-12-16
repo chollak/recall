@@ -27,10 +27,21 @@ healthy() {
   return 1
 }
 
+# The web answers /api/health; bot and worker have no probe, so check they stay up for a while.
+services_stay_up() {
+  sleep 20
+  local svc id state
+  for svc in bot worker; do
+    id="$(compose "$1" ps -q "$svc")"
+    state="$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$id" 2>/dev/null || true)"
+    [ "$state" = "true 0" ] || { say "$svc did not stay up ($state)"; return 1; }
+  done
+}
+
 up() {
   compose "$1" pull --quiet &&
     compose "$1" up -d --remove-orphans >/dev/null 2>&1 &&
-    healthy
+    healthy && services_stay_up "$1"
 }
 
 # Each image is ~2 GB on a small disk. Keep the newest KEEP_IMAGES of this repository plus the
