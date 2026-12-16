@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/chollak/recall/go/internal/ai"
+	"github.com/chollak/recall/go/internal/api"
 	"github.com/chollak/recall/go/internal/bot"
 	"github.com/chollak/recall/go/internal/chat"
 	"github.com/chollak/recall/go/internal/config"
@@ -119,9 +120,17 @@ func run() error {
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	errs := make(chan error, 1)
+	errs := make(chan error, 2)
 	go func() { errs <- srv.ListenAndServe() }()
 	log.Info("recall started", "addr", cfg.HTTPAddr)
+	// The web app's AI calls come here, so only this program holds the OpenAI key.
+	var internal *http.Server
+	if cfg.CredentialsKey != "" {
+		webAPI := &api.Server{DB: db, AI: provider, Log: log, Token: api.Token(cfg.CredentialsKey), Now: time.Now}
+		internal = &http.Server{Addr: cfg.InternalAddr, Handler: webAPI.Handler(), ReadHeaderTimeout: 10 * time.Second}
+		go func() { errs <- internal.ListenAndServe() }()
+		log.Info("internal api listening", "addr", cfg.InternalAddr)
+	}
 
 	select {
 	case <-ctx.Done():
@@ -133,6 +142,9 @@ func run() error {
 	log.Info("recall stopping")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	if internal != nil {
+		_ = internal.Shutdown(shutdownCtx)
+	}
 	return srv.Shutdown(shutdownCtx)
 }
 
