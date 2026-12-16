@@ -26,6 +26,8 @@ export const envSchema = z.object({
    * (e.g. "reminders"). The Node worker skips them; Go runs the same list.
    */
   GO_JOBS: z.string().optional(),
+  /** The Go program's internal API, which does the web app's AI work (go/internal/api). */
+  RECALL_GO_URL: z.url().default("http://recall-go:8081"),
 });
 
 /** The job names in GO_JOBS, trimmed, without empties. */
