@@ -72,6 +72,10 @@ func sendOneBrief(ctx context.Context, db *pgxpool.Pool, p ai.Provider, tg Sende
 		return false, err
 	}
 	birthdays := brief.UpcomingBirthdays(people, day, 3)
+	// What Recall changed by itself since the last brief, with «Отменить» per change.
+	if err := sendReport(ctx, db, tg, u); err != nil {
+		return false, err
+	}
 	if len(thoughts) == 0 && pending == 0 && len(birthdays) == 0 {
 		return false, store.CompleteBrief(ctx, db, u.UserID, id, "", nil)
 	}
@@ -98,4 +102,23 @@ func sendOneBrief(ctx context.Context, db *pgxpool.Pool, p ai.Provider, tg Sende
 	}
 	sentAt := time.Now()
 	return true, store.CompleteBrief(ctx, db, u.UserID, id, text, &sentAt)
+}
+
+// reportLimit: changes listed per report; the rest wait for the next morning.
+const reportLimit = 8
+
+func sendReport(ctx context.Context, db *pgxpool.Pool, tg Sender, u store.BriefRecipient) error {
+	actions, err := store.UnreportedActions(ctx, db, u.UserID, reportLimit)
+	if err != nil || len(actions) == 0 {
+		return err
+	}
+	text, buttons := ReportMessage(actions)
+	if _, err := tg.Send(ctx, u.TelegramID, text, buttons); err != nil {
+		return err
+	}
+	ids := make([]string, len(actions))
+	for i, a := range actions {
+		ids[i] = a.ID
+	}
+	return store.MarkActionsReported(ctx, db, u.UserID, ids)
 }

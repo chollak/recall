@@ -9,6 +9,7 @@ import (
 
 	"github.com/chollak/recall/go/internal/logx"
 	"github.com/chollak/recall/go/internal/store"
+	"github.com/chollak/recall/go/internal/telegram"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -22,6 +23,7 @@ type fakeAPI struct {
 	edits   []string
 	toasts  []string
 	next    int64
+	buttons [][]telegram.Button
 }
 
 func (f *fakeAPI) Reply(_ context.Context, chat, replyTo int64, text string) (int64, error) {
@@ -31,6 +33,11 @@ func (f *fakeAPI) Reply(_ context.Context, chat, replyTo int64, text string) (in
 }
 func (f *fakeAPI) Edit(_ context.Context, _, _ int64, text string) error {
 	f.edits = append(f.edits, text)
+	return nil
+}
+func (f *fakeAPI) EditButtons(_ context.Context, _, _ int64, text string, buttons [][]telegram.Button) error {
+	f.edits = append(f.edits, text)
+	f.buttons = buttons
 	return nil
 }
 func (f *fakeAPI) AnswerCallback(_ context.Context, _, text string) error {
@@ -215,5 +222,39 @@ func TestCommandsAndButtons(t *testing.T) {
 	press("rem:done:" + rem)
 	if got := api.toasts[len(api.toasts)-3:]; got[0] != textReminderHour || got[1] != textReminderDone || got[2] != textReminderGone {
 		t.Errorf("reminder toasts %q", got)
+	}
+
+	// «Отменить» under the report undoes one action and keeps the other buttons.
+	_, _ = db.Exec(ctx, `delete from people where user_id = $1`, user)
+	_, _ = db.Exec(ctx, `insert into people (user_id, name, source) values ($1, 'Нигора', 'manual'), ($1, 'Нигора Юсупова', 'icloud')`, user)
+	pairs, _ := store.FindDuplicatePeople(ctx, db, 100)
+	for _, p := range pairs {
+		if p.UserID == user {
+			if _, err := store.MergePeople(ctx, db, p); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	var action string
+	_ = db.QueryRow(ctx, `select id from ai_actions where user_id = $1 and undone_at is null order by created_at desc limit 1`, user).Scan(&action)
+	report := &Message{MessageID: 901, Chat: Chat{ID: tgID, Type: "private"}, Text: "🤖 Что я сделал сам", ReplyMarkup: &Markup{}}
+	report.ReplyMarkup.InlineKeyboard = append(report.ReplyMarkup.InlineKeyboard,
+		[]struct {
+			Text         string `json:"text"`
+			CallbackData string `json:"callback_data"`
+		}{{"↩️ 1", "act:undo:" + action}, {"↩️ 2", "act:undo:00000000-0000-0000-0000-000000000000"}})
+	undo := func() {
+		h.Handle(ctx, Update{UpdateID: 3, CallbackQuery: &CallbackQuery{ID: "u", From: User{ID: tgID}, Data: "act:undo:" + action, Message: report}})
+	}
+	undo()
+	var cards int
+	_ = db.QueryRow(ctx, `select count(*) from people where user_id = $1`, user).Scan(&cards)
+	want := "🤖 Что я сделал сам\n" + textUndone("Склеил «Нигора» с «Нигора Юсупова»")
+	if cards != 2 || api.edits[len(api.edits)-1] != want || len(api.buttons) != 1 || len(api.buttons[0]) != 1 || api.buttons[0][0].Text != "↩️ 2" {
+		t.Errorf("undo: cards=%d %q %+v", cards, api.edits[len(api.edits)-1], api.buttons)
+	}
+	undo()
+	if api.toasts[len(api.toasts)-1] != textUndoGone {
+		t.Errorf("second undo %q", api.toasts[len(api.toasts)-1])
 	}
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/chollak/recall/go/internal/logx"
 	"github.com/chollak/recall/go/internal/store"
+	"github.com/chollak/recall/go/internal/telegram"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -18,6 +19,7 @@ import (
 type API interface {
 	Reply(ctx context.Context, chatID, replyTo int64, text string) (int64, error)
 	Edit(ctx context.Context, chatID, messageID int64, text string) error
+	EditButtons(ctx context.Context, chatID, messageID int64, text string, buttons [][]telegram.Button) error
 	AnswerCallback(ctx context.Context, queryID, text string) error
 	Typing(ctx context.Context, chatID int64) error
 }
@@ -43,6 +45,7 @@ var errNoSender = errors.New("update without sender")
 var (
 	reminderAction = regexp.MustCompile(`^rem:(done|hour|day):([0-9a-f-]{36})$`)
 	thoughtAction  = regexp.MustCompile(`^th:(keep|skip|take):([0-9a-f-]{36})$`)
+	undoAction     = regexp.MustCompile(`^act:undo:([0-9a-f-]{36})$`)
 	command        = regexp.MustCompile(`^/([a-z]+)(?:@\w+)?(?:\s+([\s\S]*))?$`)
 )
 
@@ -327,6 +330,9 @@ func (h *Handler) callback(ctx context.Context, q *CallbackQuery) error {
 	if err != nil {
 		return err
 	}
+	if u := undoAction.FindStringSubmatch(q.Data); u != nil {
+		return h.undo(ctx, userID, q, u[1])
+	}
 	var note, toast string
 	if r := reminderAction.FindStringSubmatch(q.Data); r != nil {
 		var ok bool
@@ -379,6 +385,40 @@ func (h *Handler) callback(ctx context.Context, q *CallbackQuery) error {
 		return nil
 	}
 	return h.API.Edit(ctx, q.Message.Chat.ID, q.Message.MessageID, q.Message.Text+"\n\n"+note)
+}
+
+// undo reverts one automatic action from the "what I did" report; the other buttons stay.
+func (h *Handler) undo(ctx context.Context, userID string, q *CallbackQuery, actionID string) error {
+	summary, err := store.UndoAction(ctx, h.DB, userID, actionID)
+	note := textUndone(summary)
+	if errors.Is(err, store.ErrNothingToUndo) {
+		note, err = textUndoGone, nil
+	}
+	if err != nil {
+		return err
+	}
+	h.Log.InfoContext(ctx, "action undone", "action_id", actionID, "ok", summary != "")
+	if err := h.API.AnswerCallback(ctx, q.ID, note); err != nil {
+		h.Log.WarnContext(ctx, "callback not answered", "err", err)
+	}
+	if q.Message.Text == "" {
+		return nil
+	}
+	var rest [][]telegram.Button
+	if q.Message.ReplyMarkup != nil {
+		for _, row := range q.Message.ReplyMarkup.InlineKeyboard {
+			var keep []telegram.Button
+			for _, b := range row {
+				if b.CallbackData != q.Data {
+					keep = append(keep, telegram.Button{Text: b.Text, Data: b.CallbackData})
+				}
+			}
+			if len(keep) > 0 {
+				rest = append(rest, keep)
+			}
+		}
+	}
+	return h.API.EditButtons(ctx, q.Message.Chat.ID, q.Message.MessageID, q.Message.Text+"\n"+note, rest)
 }
 
 func cutRunes(s string, max int) string {
