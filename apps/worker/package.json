@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@recall/ai": "workspace:*",
+    "@recall/bot": "workspace:*",
     "@recall/core": "workspace:*",
     "@recall/db": "workspace:*",
     "@recall/observability": "workspace:*",

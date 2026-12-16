@@ -23,7 +23,8 @@
     "./vcard": "./src/vcard.ts",
     "./contacts": "./src/contacts.ts",
     "./people-view": "./src/people-view.ts",
-    "./rate-limit": "./src/rate-limit.ts"
+    "./rate-limit": "./src/rate-limit.ts",
+    "./service-runtime": "./src/service-runtime.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",
@@ -33,6 +34,7 @@
     "@mozilla/readability": "^0.6.0",
     "@recall/ai": "workspace:*",
     "@recall/db": "workspace:*",
+    "@recall/observability": "workspace:*",
     "linkedom": "^0.18.15",
     "pg-boss": "^12.41.0",
     "tsdav": "^2.5.2",

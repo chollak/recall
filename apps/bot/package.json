@@ -19,5 +19,9 @@
   },
   "devDependencies": {
     "tsx": "^4.23.15"
+  },
+  "exports": {
+    "./env": "./src/env.ts",
+    "./run": "./src/run.ts"
   }
 }

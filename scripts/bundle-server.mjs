@@ -1,12 +1,11 @@
-// Bundles the long-running Node services into plain JS, so production runs `node dist/...`
+// Bundles the production server (bot + worker in one process) and migrations into plain JS, so production runs `node dist/...`
 // instead of pnpm + tsx (each kept ~100 MB of RAM and swap on the VPS).
 // Workspace packages (@recall/*) are inlined; third-party packages stay external and are
 // resolved from node_modules at runtime (pino transports and OpenTelemetry need real files).
 import { build } from "esbuild";
 
 const entries = {
-  "apps/bot/dist/index": "apps/bot/src/index.ts",
-  "apps/worker/dist/index": "apps/worker/src/index.ts",
+  "apps/worker/dist/server": "apps/worker/src/server.ts",
   "packages/db/dist/migrate": "packages/db/src/migrate.ts",
 };
 

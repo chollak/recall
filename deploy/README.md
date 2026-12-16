@@ -5,8 +5,9 @@ joins the tailnet as an ephemeral `tag:ci` node, using Tailscale workload identi
 stored. It reaches the server over Tailscale SSH as `kapelka`, the same way finance-tracker deploys.
 
 On the server, `deploy/deploy.sh <image>` pulls the image and starts the stack: Postgres,
-migrations, web, bot and worker. It waits for `/api/health`. If the new image is not healthy, it
-returns to the last good image.
+migrations, web and `server` (bot + worker in one process). It waits for `/api/health` and checks
+that the other services stay up. If the new image is not healthy, it returns to the last good image,
+with the compose file that ran it.
 
 ## Addresses
 
@@ -18,7 +19,7 @@ The server is closed to the internet, and Tailscale Funnel publishes the two app
 | 8443  | bot     | the Telegram webhook accepts only 443, 80, 88 and 8443 |
 | 10000 | web     | one of the three ports Funnel allows                   |
 
-Inside the server, everything listens on 127.0.0.1 only (3100 web, 3101 bot), so ufw stays as it is.
+Inside the server, everything listens on 127.0.0.1 only (3100 web, 3101 bot in `server`), so ufw stays as it is.
 
 ## One-time setup
 
@@ -50,7 +51,7 @@ All commands run on the server, in `~/recall/deploy`:
 
 ```sh
 docker compose -f docker-compose.prod.yml --env-file .env.production ps
-docker compose -f docker-compose.prod.yml --env-file .env.production logs -f worker
+docker compose -f docker-compose.prod.yml --env-file .env.production logs -f server
 docker compose -f docker-compose.prod.yml --env-file .env.production exec postgres pg_dump -U recall recall > backup.sql
 ```
 
@@ -71,7 +72,7 @@ c="docker compose -f docker-compose.prod.yml --env-file .env.production"
 $c exec backup ls -lh /backups                                  # list
 $c exec backup cat /backups/recall-2026-12-09.dump > ~/recall.dump   # copy out
 # Restore (stops the apps, replaces the data):
-$c stop web bot worker
+$c stop web server
 $c exec -T backup pg_restore --clean --if-exists -h postgres -U recall -d recall < ~/recall.dump
-$c start web bot worker
+$c start web server
 ```

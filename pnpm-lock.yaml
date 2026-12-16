@@ -103,6 +103,9 @@ importers:
       '@recall/ai':
         specifier: workspace:*
         version: link:../../packages/ai
+      '@recall/bot':
+        specifier: workspace:*
+        version: link:../bot
       '@recall/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -143,6 +146,9 @@ importers:
       '@recall/db':
         specifier: workspace:*
         version: link:../db
+      '@recall/observability':
+        specifier: workspace:*
+        version: link:../observability
       linkedom:
         specifier: ^0.18.15
         version: 0.18.15

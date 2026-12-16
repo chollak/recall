@@ -51,16 +51,12 @@ services:
     ports: ["127.0.0.1:${WEB_HOST_PORT:-3100}:3000"]
     mem_limit: 512m
 
-  bot:
+  # Bot (Telegram webhook) and worker (queue jobs, reminders, digests) share one Node process.
+  server:
     <<: *app
-    command: ["node", "--enable-source-maps", "apps/bot/dist/index.js"]
+    command: ["node", "--enable-source-maps", "apps/worker/dist/server.js"]
     ports: ["127.0.0.1:${BOT_HOST_PORT:-3101}:3001"]
-    mem_limit: 256m
-
-  worker:
-    <<: *app
-    command: ["node", "--enable-source-maps", "apps/worker/dist/index.js"]
-    mem_limit: 384m
+    mem_limit: 448m
 
   # Daily pg_dump into the `backups` volume (14 days). Restore: see deploy/README.md.
   backup:

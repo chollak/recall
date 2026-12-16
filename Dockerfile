@@ -1,4 +1,4 @@
-# One image for every app: web (Next.js standalone), bot and worker (bundled JS), plus migrations.
+# One image for every app: web (Next.js standalone), server = bot + worker (bundled JS), plus migrations.
 # The compose file picks the command per service. Production runs plain `node`: no pnpm, tsx,
 # dev dependencies or sources in the final image.
 FROM node:22-slim AS base
@@ -23,19 +23,15 @@ COPY . .
 # The build needs no secrets: the web reads env lazily at request time.
 RUN TELEGRAM_BOT_USERNAME=build DATABASE_URL=postgres://build@localhost/build \
     pnpm --filter @recall/web build && node scripts/bundle-server.mjs
-# Flat production node_modules for the bundled bot, worker and migrations (bot ∪ worker).
+# Flat production node_modules for the bundled server and migrations (the worker depends on the bot).
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    for app in worker bot; do \
-      pnpm --config.node-linker=hoisted --config.inject-workspace-packages=true \
-        deploy --filter "@recall/$app" --prod "/deploy/$app"; \
-    done
+    pnpm --config.node-linker=hoisted --config.inject-workspace-packages=true \
+      deploy --filter @recall/worker --prod /deploy/server
 
 FROM node:22-slim
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 WORKDIR /app
-COPY --from=build /deploy/worker/node_modules ./node_modules
-COPY --from=build /deploy/bot/node_modules ./node_modules
-COPY --from=build /repo/apps/bot/dist ./apps/bot/dist
+COPY --from=build /deploy/server/node_modules ./node_modules
 COPY --from=build /repo/apps/worker/dist ./apps/worker/dist
 COPY --from=build /repo/packages/db/dist ./packages/db/dist
 COPY --from=build /repo/packages/db/drizzle ./packages/db/drizzle
