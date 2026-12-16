@@ -54,6 +54,11 @@ docker compose -f docker-compose.prod.yml --env-file .env.production logs -f wor
 docker compose -f docker-compose.prod.yml --env-file .env.production exec postgres pg_dump -U recall recall > backup.sql
 ```
 
+## Old images
+
+Each deploy keeps the 3 newest Recall images (plus the current and last good one) and removes
+older ones; set `KEEP_IMAGES` to change that. Every image stays in GHCR, so a rollback can pull it.
+
 ## Backups
 
 The `backup` service writes `recall-YYYY-MM-DD.dump` (pg_dump custom format) into the

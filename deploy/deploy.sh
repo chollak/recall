@@ -33,11 +33,25 @@ up() {
     healthy
 }
 
+# Each image is ~2 GB on a small disk. Keep the newest KEEP_IMAGES of this repository plus the
+# current and last good ones; every image also stays in the registry, so a rollback can pull it again.
+prune_old_images() {
+  local repo="${IMAGE%:*}" keep="${KEEP_IMAGES:-3}" removed=0 n=0 ref
+  while read -r ref; do
+    n=$((n + 1))
+    [ "$n" -le "$keep" ] && continue
+    [ "$ref" = "$1" ] || [ "$ref" = "$2" ] && continue
+    docker image rm "$ref" >/dev/null 2>&1 && removed=$((removed + 1))
+  done < <(docker image ls "$repo" --format '{{.CreatedAt}}\t{{.Repository}}:{{.Tag}}' | sort -r | cut -f2)
+  say "removed $removed old image(s), kept $keep newest"
+}
+
 good="$(cat "$GOOD_FILE" 2>/dev/null || true)"
 say "deploying ${IMAGE##*:} (last good ${good##*:})"
 if up "$IMAGE"; then
   printf '%s\n' "$IMAGE" >"$GOOD_FILE"
   docker image prune -f >/dev/null
+  prune_old_images "$IMAGE" "$good"
   say "deployed"
   exit 0
 fi
