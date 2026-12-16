@@ -59,3 +59,16 @@ func TestCredentialsKeyFallsBackToWebhookSecret(t *testing.T) {
 		t.Errorf("got %q", cfg.CredentialsKey)
 	}
 }
+
+func TestGoBotNeedsWebhook(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://x/y", "GO_BOT": "true"}
+	if _, err := Load(env(base)); err == nil || !strings.Contains(err.Error(), "BOT_WEBHOOK_URL") || !strings.Contains(err.Error(), "TELEGRAM_WEBHOOK_SECRET") {
+		t.Fatalf("got %v", err)
+	}
+	base["BOT_WEBHOOK_URL"] = "https://recall.example/telegram/hook"
+	base["TELEGRAM_WEBHOOK_SECRET"] = "s"
+	base["TELEGRAM_BOT_TOKEN"] = "t"
+	if cfg, err := Load(env(base)); err != nil || !cfg.GoBot {
+		t.Fatalf("got %+v %v", cfg, err)
+	}
+}
