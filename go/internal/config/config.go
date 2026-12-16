@@ -36,6 +36,9 @@ type Config struct {
 	BotWebhookURL, WebhookSecret string
 	// HeartbeatURL is pinged after every pass of the minute jobs; silence opens an incident.
 	HeartbeatURL string
+	// InternalAddr is where the internal API for the web app listens (package api). It must
+	// not be published outside the compose network; it is off without a CredentialsKey.
+	InternalAddr string
 }
 
 // Load builds a Config from getenv (os.Getenv in main, a map in tests) and reports every
@@ -57,6 +60,7 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.BotWebhookURL = strings.TrimSpace(getenv("BOT_WEBHOOK_URL"))
 	cfg.WebhookSecret = strings.TrimSpace(getenv("TELEGRAM_WEBHOOK_SECRET"))
 	cfg.HeartbeatURL = strings.TrimSpace(getenv("BETTERSTACK_HEARTBEAT_URL"))
+	cfg.InternalAddr = orDefault(getenv("RECALL_INTERNAL_ADDR"), ":8081")
 	cfg.CredentialsKey = orDefault(getenv("CREDENTIALS_KEY"), getenv("TELEGRAM_WEBHOOK_SECRET"))
 	var problems []error
 	if cfg.DatabaseURL == "" {
