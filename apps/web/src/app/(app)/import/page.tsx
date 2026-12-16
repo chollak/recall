@@ -1,5 +1,5 @@
 import { MAX_IMPORT_ITEMS } from "@recall/core/import";
-import { getContactAccount, listPeople } from "@recall/db";
+import { getContactAccount, listPeople, PROFILE_MAX_CHARS } from "@recall/db";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
 import { Icon } from "../icons";
@@ -7,6 +7,7 @@ import { saveBriefSettings } from "./brief-actions";
 import { ContactsSection } from "./contacts-section";
 import { wipeData } from "./data-actions";
 import { addDemo, removeDemo } from "./demo-actions";
+import { saveProfile } from "./profile-actions";
 import { WIPE_WORD } from "./wipe-word";
 
 export const metadata = { title: "Настройки · Recall" };
@@ -81,6 +82,34 @@ export default async function ImportPage({
           <button
             type="submit"
             className="rounded-xl border border-neutral-300 px-4 py-2 transition-colors hover:bg-neutral-100"
+          >
+            Сохранить
+          </button>
+        </form>
+      </section>
+      <section className="flex flex-col gap-3 rounded-2xl border border-neutral-200 bg-white p-4">
+        <h2 className="font-medium">Что Recall знает о вас</h2>
+        <p className="text-sm text-neutral-600">
+          Короткий профиль: ваши проекты, цели и близкие люди. Recall подставляет его в ответы и
+          разбор записей и раз в неделю дополняет по вашим заметкам. Исправьте, если что-то не так;
+          пустое поле стирает профиль.
+        </p>
+        <form action={saveProfile} className="flex flex-col gap-3 text-sm">
+          <label className="sr-only" htmlFor="profile">
+            Профиль
+          </label>
+          <textarea
+            id="profile"
+            name="profile"
+            rows={8}
+            maxLength={PROFILE_MAX_CHARS}
+            defaultValue={user.profile ?? ""}
+            placeholder="Пока пусто. Появится после нескольких ваших заметок, или напишите сами: «Проекты и работа: …», «Близкие люди: …»."
+            className="w-full rounded-xl border border-neutral-300 bg-white p-3 leading-relaxed"
+          />
+          <button
+            type="submit"
+            className="self-start rounded-xl border border-neutral-300 px-4 py-2 transition-colors hover:bg-neutral-100"
           >
             Сохранить
           </button>
