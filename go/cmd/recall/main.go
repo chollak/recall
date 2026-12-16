@@ -87,12 +87,10 @@ func run() error {
 		log.Info("jobs enabled", "jobs", cfg.GoJobs)
 		go jobs.Loop(ctx, log, time.Minute, list)
 	}
-	// New records are picked up within seconds: people wait for the bot's "saved" reply.
-	if enabled["items"] {
-		deps := jobs.ItemDeps{DB: db, AI: provider, Pages: extract.NewFetcher(false), Bot: bot, Log: log}
-		go jobs.Loop(ctx, log, 5*time.Second, []jobs.Job{{Name: "items", Run: func(ctx context.Context, now time.Time) (int, error) {
-			return jobs.ProcessItems(ctx, deps, now)
-		}}})
+	// New records are picked up within seconds: people wait for the bot's "saved" reply,
+	// and the thoughts offer should follow it while the record is still on their mind.
+	if list := fastJobs(enabled, db, provider, bot, log); len(list) > 0 {
+		go jobs.Loop(ctx, log, 5*time.Second, list)
 	}
 
 	srv := &http.Server{
@@ -149,6 +147,21 @@ func buildJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, tg jobs
 		list = append(list, jobs.Job{Name: "reminders", Run: func(ctx context.Context, now time.Time) (int, error) {
 			return jobs.DeliverReminders(ctx, db, tg, log, now)
 		}})
+	}
+	return list
+}
+
+// fastJobs run every few seconds: record processing and thought extraction.
+func fastJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, bot *telegram.Client, log *slog.Logger) []jobs.Job {
+	var list []jobs.Job
+	if enabled["items"] {
+		deps := jobs.ItemDeps{DB: db, AI: p, Pages: extract.NewFetcher(false), Bot: bot, Log: log}
+		list = append(list, jobs.Job{Name: "items", Run: func(ctx context.Context, now time.Time) (int, error) {
+			return jobs.ProcessItems(ctx, deps, now)
+		}})
+	}
+	if enabled["thoughts"] {
+		list = append(list, jobs.Job{Name: "thoughts", Run: (&jobs.Thoughts{DB: db, AI: p, Bot: bot, Log: log}).Run})
 	}
 	return list
 }
