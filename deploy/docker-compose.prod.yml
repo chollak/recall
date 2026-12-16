@@ -12,7 +12,7 @@ x-app: &app
     DATABASE_URL: postgres://recall:${POSTGRES_PASSWORD}@postgres:5432/recall
     # Jobs the Go backend runs instead of the Node worker; both read this one value.
     # GO_JOBS= (empty) in .env.production hands everything back to Node.
-    GO_JOBS: ${GO_JOBS-reminders,brief,digest}
+    GO_JOBS: ${GO_JOBS-reminders,brief,digest,profile}
   depends_on:
     postgres:
       condition: service_healthy
