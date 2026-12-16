@@ -70,6 +70,10 @@ func seedReminder(t *testing.T, db *pgxpool.Pool, telegramID int64, at time.Time
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Leftovers of an earlier run against the same database would be due by now.
+	if _, err := db.Exec(ctx, `delete from reminders where user_id = $1`, userID); err != nil {
+		t.Fatal(err)
+	}
 	var itemID string
 	if err := db.QueryRow(ctx, `insert into items (user_id, type, status, title, raw_text)
 		values ($1, 'note', 'ready', 'Позвонить маме', 'Позвонить маме вечером') returning id`, userID).Scan(&itemID); err != nil {
