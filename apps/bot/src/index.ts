@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { createLiveAiProvider } from "@recall/ai";
-import { parseEnv } from "@recall/core";
+import { goJobs, parseEnv } from "@recall/core";
 import { answerQuestion } from "@recall/core/chat";
 import { enqueueProcessItem, startQueue } from "@recall/core/queue";
 import { checkAiLimit, limitMessage } from "@recall/core/rate-limit";
@@ -32,8 +32,9 @@ const ai = createLiveAiProvider({
   recorder: (record) => recordAiCall(database.db, record),
   onRecordError: (err) => logger.warn({ err }, "failed to record AI call"),
 });
-const queue = await startQueue(env.DATABASE_URL);
-queue.on("error", (err) => logger.error({ err }, "queue error"));
+// The Go backend polls new records itself; the queue is only needed while Node processes them.
+const queue = goJobs(env.GO_JOBS).has("items") ? null : await startQueue(env.DATABASE_URL);
+queue?.on("error", (err) => logger.error({ err }, "queue error"));
 const bot = createBot(env.TELEGRAM_BOT_TOKEN, {
   db: database.db,
   logger,
@@ -43,14 +44,14 @@ const bot = createBot(env.TELEGRAM_BOT_TOKEN, {
     return answerQuestion({ db: database.db, ai }, userId, question);
   },
   onItemSaved: async (item) => {
-    await enqueueProcessItem(queue, item.id);
+    if (queue) await enqueueProcessItem(queue, item.id);
   },
 });
 
 async function shutdown(signal: string) {
   logger.info({ signal }, "bot stopping");
   await bot.stop();
-  await queue.stop({ graceful: true });
+  await queue?.stop({ graceful: true });
   await database.close();
   await tracing?.shutdown();
   process.exit(0);

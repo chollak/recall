@@ -13,6 +13,7 @@ export const botEnvSchema = envSchema
     OPENAI_API_KEY: true,
     BETTERSTACK_SOURCE_TOKEN: true,
     BETTERSTACK_INGESTING_HOST: true,
+    GO_JOBS: true,
   })
   .extend({
     TELEGRAM_WEBHOOK_SECRET: envSchema.shape.TELEGRAM_WEBHOOK_SECRET.optional(),

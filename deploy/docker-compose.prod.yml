@@ -10,8 +10,9 @@ x-app: &app
   environment:
     NODE_ENV: production
     DATABASE_URL: postgres://recall:${POSTGRES_PASSWORD}@postgres:5432/recall
-    # Jobs the Go backend runs instead of the Node worker; both read this one value.
-    # GO_JOBS= (empty) in .env.production hands everything back to Node.
+    # Background jobs the Go backend runs. The bot reads it too: with items here it leaves
+    # new records to Go instead of queueing them. Rolling back to Node = reverting the PR
+    # that removed the worker service.
     GO_JOBS: ${GO_JOBS-reminders,brief,digest,profile,contacts,index,items,thoughts,topics}
   depends_on:
     postgres:
@@ -71,13 +72,8 @@ services:
     ports: ["127.0.0.1:${BOT_HOST_PORT:-3101}:3001"]
     mem_limit: 256m
 
-  worker:
-    <<: *app
-    command: ["node", "--enable-source-maps", "apps/worker/dist/index.js"]
-    mem_limit: 384m
-
-  # Go backend: takes over bot, worker and API wave by wave (go/README.md). GO_JOBS in
-  # .env.production names the jobs it runs; the Node worker skips the same jobs.
+  # Go backend: runs every background job (GO_JOBS) and takes over bot and API wave by wave
+  # (go/README.md). It replaced the Node worker, which is no longer deployed.
   recall-go:
     <<: *app
     image: ${RECALL_GO_IMAGE:-ghcr.io/chollak/recall-go:latest}
