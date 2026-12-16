@@ -68,22 +68,28 @@ func ReleaseBrief(ctx context.Context, db *pgxpool.Pool, userID, briefID string)
 	return nil
 }
 
-// PickThoughtsToResurface: kept thoughts older than two days and not shown for a week;
-// those linked to something saved in the last week first, then the longest unseen.
-// Mirrors pickThoughtsToResurface in packages/db.
+// PickThoughtsToResurface picks kept thoughts older than two days that are due again, on a
+// forgetting curve: a thought comes back 3 days after it was first shown, then 6, 12, 24…
+// up to 90 days, twice as long when the person wrote their own take on it (it is remembered
+// better). Thoughts linked to something saved in the last week come first, then the most
+// overdue, so the ones closest to being forgotten resurface before fresh ones.
 func PickThoughtsToResurface(ctx context.Context, db *pgxpool.Pool, userID string, now time.Time, limit int) ([]brief.Thought, error) {
 	rows, err := db.Query(ctx, `
+		with due as (
+			select t.*, extract(epoch from $2::timestamptz - coalesce(t.last_shown_at, t.created_at)) / 86400
+				/ (least(3 * power(2, greatest(t.show_count - 1, 0)), 90) * (case when t.user_take is null then 1 else 2 end)) as overdue
+			from thoughts t
+			where t.user_id = $1 and t.status = 'kept' and t.created_at < $2::timestamptz - interval '2 days'
+		)
 		select t.id, t.title, t.body, t.user_take, t.created_at, i.title
-		from thoughts t
+		from due t
 		join items i on i.id = t.item_id
-		where t.user_id = $1 and t.status = 'kept'
-		  and t.created_at < $2::timestamptz - interval '2 days'
-		  and (t.last_shown_at is null or t.last_shown_at < $2::timestamptz - interval '7 days')
+		where t.last_shown_at is null or t.overdue >= 1
 		order by (
 			select count(*) from thought_links l
 			join thoughts fresh on fresh.id = l.to_thought_id
 			where l.from_thought_id = t.id and fresh.created_at >= $2::timestamptz - interval '7 days'
-		) desc, t.last_shown_at asc nulls first, t.created_at asc
+		) desc, t.overdue desc, t.created_at asc
 		limit $3`, userID, now, limit)
 	if err != nil {
 		return nil, fmt.Errorf("pick thoughts: %w", err)
