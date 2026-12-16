@@ -34,7 +34,7 @@ type Topics struct {
 
 // Run handles the oldest record whose thoughts are not yet in pages.
 func (t *Topics) Run(ctx context.Context, now time.Time) (int, error) {
-	refs, err := store.ListItemsWithoutTopics(ctx, t.DB, t.retries.waiting(now, topicRetryAfter), topicsPerRun)
+	refs, err := store.ListItemsWithoutTopics(ctx, t.DB, t.retries.waiting(now, topicRetryAfter), now, topicsPerRun)
 	if err != nil {
 		return 0, err
 	}

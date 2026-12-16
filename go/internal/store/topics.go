@@ -38,13 +38,16 @@ func scanTopic(row pgx.Row) (Topic, bool, error) {
 
 // ListItemsWithoutTopics returns records whose thoughts are extracted but not yet written
 // into pages, oldest first, skipping ids in skip.
-func ListItemsWithoutTopics(ctx context.Context, db *pgxpool.Pool, skip []string, limit int) ([]ItemRef, error) {
+func ListItemsWithoutTopics(ctx context.Context, db *pgxpool.Pool, skip []string, now time.Time, limit int) ([]ItemRef, error) {
 	if skip == nil {
 		skip = []string{}
 	}
-	rows, err := db.Query(ctx, `select id, user_id from items
-		where thoughts_at is not null and topics_at is null and not (id::text = any($1))
-		order by created_at limit $2`, skip, limit)
+	// Pages are assembled at night, from 03:00 to 06:00 in the user's time zone: the day's
+	// records land together, and the morning report can show what changed.
+	rows, err := db.Query(ctx, `select i.id, i.user_id from items i join users u on u.id = i.user_id
+		where i.thoughts_at is not null and i.topics_at is null and not (i.id::text = any($1))
+			and extract(hour from $3::timestamptz at time zone coalesce(u.timezone, 'UTC')) between $4 and $5
+		order by i.created_at limit $2`, skip, limit, now, NightStartHour, NightStartHour+NightHours-1)
 	if err != nil {
 		return nil, fmt.Errorf("list items without topics: %w", err)
 	}
@@ -53,6 +56,12 @@ func ListItemsWithoutTopics(ctx context.Context, db *pgxpool.Pool, skip []string
 		return it, r.Scan(&it.ID, &it.UserID)
 	})
 }
+
+// The night window for page assembly, in the user's local hours.
+const (
+	NightStartHour = 3
+	NightHours     = 3
+)
 
 // MarkItemTopics records that the record's thoughts are in pages.
 func MarkItemTopics(ctx context.Context, db *pgxpool.Pool, userID, itemID string) error {
@@ -175,6 +184,9 @@ func WriteTopic(ctx context.Context, db *pgxpool.Pool, userID string, w TopicWri
 			}
 			if !ok {
 				return ErrTopicConflict
+			}
+			if err := recordTopicUpdate(ctx, tx, userID, t.ID, t.Title, w.Revision, t.Revision); err != nil {
+				return err
 			}
 		} else {
 			if t, _, err = scanTopic(tx.QueryRow(ctx, `insert into topics (user_id, parent_id, title, summary, body, embedding, written_at)

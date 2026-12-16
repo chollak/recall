@@ -394,6 +394,9 @@ func (h *Handler) undo(ctx context.Context, userID string, q *CallbackQuery, act
 	if errors.Is(err, store.ErrNothingToUndo) {
 		note, err = textUndoGone, nil
 	}
+	if errors.Is(err, store.ErrChangedSince) {
+		note, err = textUndoChanged, nil
+	}
 	if err != nil {
 		return err
 	}

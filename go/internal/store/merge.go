@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -228,6 +229,14 @@ func UndoAction(ctx context.Context, db *pgxpool.Pool, userID, actionID string) 
 		if err := splitPeople(ctx, tx, userID, u); err != nil {
 			return "", err
 		}
+	case "update_topic":
+		var u topicUndo
+		if err := json.Unmarshal(payload, &u); err != nil {
+			return "", fmt.Errorf("undo payload: %w", err)
+		}
+		if err := restoreTopic(ctx, tx, userID, u); err != nil {
+			return "", err
+		}
 	default:
 		return "", fmt.Errorf("undo %q: unknown kind", kind)
 	}
@@ -271,6 +280,46 @@ func splitPeople(ctx context.Context, tx pgx.Tx, userID string, u MergeUndo) err
 			on conflict do nothing`, e.From, e.To, e.Relation, e.Strength, e.Note, userID); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// topicUndo is the page text to go back to: the revision before tonight's first rewrite.
+type topicUndo struct {
+	TopicID string `json:"topic_id"`
+	Before  int    `json:"before"`
+	After   int    `json:"after"`
+}
+
+// recordTopicUpdate journals a page rewrite. Rewrites of one page before the next report
+// share one row, so «Отменить» goes back to the text the owner last saw.
+func recordTopicUpdate(ctx context.Context, tx pgx.Tx, userID, topicID, title string, before, after int) error {
+	tag, err := tx.Exec(ctx, `update ai_actions set undo = jsonb_set(undo, '{after}', to_jsonb($4::int))
+		where user_id = $1 and kind = 'update_topic' and reported_at is null and undone_at is null
+			and undo->>'topic_id' = $2 and (undo->>'after')::int = $3`, userID, topicID, before, after)
+	if err != nil || tag.RowsAffected() > 0 {
+		return wrap("record topic update", err)
+	}
+	payload, _ := json.Marshal(topicUndo{TopicID: topicID, Before: before, After: after})
+	_, err = tx.Exec(ctx, `insert into ai_actions (user_id, kind, summary, undo) values ($1, 'update_topic', $2, $3)`,
+		userID, "Обновил тему «"+title+"»", payload)
+	return wrap("record topic update", err)
+}
+
+// ErrChangedSince: the page was rewritten again after this change; undo would lose that.
+var ErrChangedSince = errors.New("changed since")
+
+func restoreTopic(ctx context.Context, tx pgx.Tx, userID string, u topicUndo) error {
+	tag, err := tx.Exec(ctx, `update topics t set title = r.title, summary = r.summary, body = r.body,
+			revision = t.revision + 1, updated_at = now()
+		from topic_revisions r
+		where t.id = $2 and t.user_id = $1 and t.revision = $4
+			and r.topic_id = t.id and r.user_id = $1 and r.revision = $3`, userID, u.TopicID, u.Before, u.After)
+	if err != nil {
+		return fmt.Errorf("restore topic: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrChangedSince
 	}
 	return nil
 }
