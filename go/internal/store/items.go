@@ -324,3 +324,25 @@ func wrap(what string, err error) error {
 	}
 	return nil
 }
+
+// Unindexed is a ready record without chunks, with the text to index.
+type Unindexed struct {
+	Item
+	Summary, Text string
+}
+
+// ListUnindexedItems returns ready records without chunks, newest first (records processed
+// before indexing existed, or seeded). Mirrors listUnindexedItems.
+func ListUnindexedItems(ctx context.Context, db *pgxpool.Pool, limit int) ([]Unindexed, error) {
+	rows, err := db.Query(ctx, `select i.id, i.user_id, coalesce(i.title, ''), coalesce(i.summary, ''),
+			coalesce(i.clean_text, i.raw_text, i.summary, '')
+		from items i where i.status = 'ready' and not exists (select 1 from chunks c where c.item_id = i.id)
+		order by i.created_at desc limit $1`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list unindexed items: %w", err)
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Unindexed, error) {
+		var u Unindexed
+		return u, r.Scan(&u.ID, &u.UserID, &u.Title, &u.Summary, &u.Text)
+	})
+}

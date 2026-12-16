@@ -30,6 +30,8 @@ type Config struct {
 	// BetterStackToken and BetterStackHost ship logs to Better Stack in production, the
 	// same source the Node services use. Either empty: stdout only.
 	BetterStackToken, BetterStackHost string
+	// HeartbeatURL is pinged after every pass of the minute jobs; silence opens an incident.
+	HeartbeatURL string
 }
 
 // Load builds a Config from getenv (os.Getenv in main, a map in tests) and reports every
@@ -47,6 +49,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	cfg.BetterStackToken = strings.TrimSpace(getenv("BETTERSTACK_SOURCE_TOKEN"))
 	cfg.BetterStackHost = strings.TrimSpace(getenv("BETTERSTACK_INGESTING_HOST"))
+	cfg.HeartbeatURL = strings.TrimSpace(getenv("BETTERSTACK_HEARTBEAT_URL"))
 	cfg.CredentialsKey = orDefault(getenv("CREDENTIALS_KEY"), getenv("TELEGRAM_WEBHOOK_SECRET"))
 	var problems []error
 	if cfg.DatabaseURL == "" {

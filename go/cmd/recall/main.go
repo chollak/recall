@@ -83,7 +83,11 @@ func run() error {
 		}
 	}
 	bot := telegram.New(cfg.TelegramToken)
-	if list := buildJobs(enabled, db, provider, bot, box, log); len(list) > 0 {
+	list := buildJobs(enabled, db, provider, bot, box, log)
+	if cfg.HeartbeatURL != "" {
+		list = append(list, jobs.Heartbeat(cfg.HeartbeatURL, nil))
+	}
+	if len(list) > 0 {
 		log.Info("jobs enabled", "jobs", cfg.GoJobs)
 		go jobs.Loop(ctx, log, time.Minute, list)
 	}
@@ -141,6 +145,12 @@ func buildJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, tg jobs
 	if enabled["profile"] {
 		list = append(list, jobs.Job{Name: "profile", Run: func(ctx context.Context, now time.Time) (int, error) {
 			return jobs.RefreshProfiles(ctx, db, p, log, now)
+		}})
+	}
+	if enabled["index"] {
+		deps := jobs.ItemDeps{DB: db, AI: p, Log: log}
+		list = append(list, jobs.Job{Name: "index", Run: func(ctx context.Context, now time.Time) (int, error) {
+			return jobs.IndexBackfill(ctx, deps, now)
 		}})
 	}
 	if enabled["reminders"] {

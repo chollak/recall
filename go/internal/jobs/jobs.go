@@ -20,7 +20,7 @@ type Job struct {
 }
 
 // Known lists the job names Go can run; GO_JOBS values outside it are rejected at startup.
-var Known = []string{"brief", "contacts", "digest", "items", "profile", "reminders", "thoughts", "topics"}
+var Known = []string{"brief", "contacts", "digest", "index", "items", "profile", "reminders", "thoughts", "topics"}
 
 // ParseEnabled reads GO_JOBS ("reminders,brief"). Unknown names are an error, so a typo
 // never silently leaves a job running nowhere.
