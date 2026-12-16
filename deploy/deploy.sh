@@ -15,7 +15,9 @@ COMPOSE_FILE=docker-compose.prod.yml
 HEALTH_URL="http://127.0.0.1:${WEB_HOST_PORT:-3100}/api/health"
 
 say() { printf 'recall-deploy: %s\n' "$*"; }
-compose() { RECALL_IMAGE="$1" docker compose -f "$COMPOSE_FILE" --env-file .env.production "${@:2}"; }
+# The Go image is built from the same commit: ghcr.io/x/recall:<sha> -> ghcr.io/x/recall-go:<sha>.
+go_image() { printf '%s-go:%s' "${1%:*}" "${1##*:}"; }
+compose() { RECALL_IMAGE="$1" RECALL_GO_IMAGE="$(go_image "$1")" docker compose -f "$COMPOSE_FILE" --env-file .env.production "${@:2}"; }
 
 [ -f .env.production ] || { say ".env.production is missing; see deploy/README.md"; exit 1; }
 
@@ -51,14 +53,19 @@ up() {
 # Each image is ~2 GB on a small disk. Keep the newest KEEP_IMAGES of this repository plus the
 # current and last good ones; every image also stays in the registry, so a rollback can pull it again.
 prune_old_images() {
-  local repo="${IMAGE%:*}" keep="${KEEP_IMAGES:-3}" removed=0 n=0 ref
+  prune_repo "${IMAGE%:*}" "$1" "$2"
+  prune_repo "${IMAGE%:*}-go" "$(go_image "$1")" "$([ -n "$2" ] && go_image "$2")"
+}
+
+prune_repo() {
+  local repo="$1" keep="${KEEP_IMAGES:-3}" removed=0 n=0 ref
   while read -r ref; do
     n=$((n + 1))
     [ "$n" -le "$keep" ] && continue
-    [ "$ref" = "$1" ] || [ "$ref" = "$2" ] && continue
+    [ "$ref" = "$2" ] || [ "$ref" = "$3" ] && continue
     docker image rm "$ref" >/dev/null 2>&1 && removed=$((removed + 1))
   done < <(docker image ls "$repo" --format '{{.CreatedAt}}\t{{.Repository}}:{{.Tag}}' | sort -r | cut -f2)
-  say "removed $removed old image(s), kept $keep newest"
+  say "removed $removed old ${repo##*/} image(s), kept $keep newest"
 }
 
 good="$(cat "$GOOD_FILE" 2>/dev/null || true)"

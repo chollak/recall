@@ -73,6 +73,13 @@ services:
     command: ["node", "--enable-source-maps", "apps/worker/dist/index.js"]
     mem_limit: 384m
 
+  # Go backend: takes over bot, worker and API wave by wave (go/README.md). GO_JOBS in
+  # .env.production names the jobs it runs; the Node worker skips the same jobs.
+  recall-go:
+    <<: *app
+    image: ${RECALL_GO_IMAGE:-ghcr.io/chollak/recall-go:latest}
+    mem_limit: 64m
+
   # Daily pg_dump into the `backups` volume (14 days). Restore: see deploy/README.md.
   backup:
     image: pgvector/pgvector:pg17

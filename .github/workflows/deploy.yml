@@ -9,6 +9,7 @@ on:
       - "scripts/**"
       - .github/workflows/deploy.yml
       - pnpm-lock.yaml
+      - "go/**"
   push:
     branches: [main]
   workflow_dispatch:
@@ -46,6 +47,16 @@ jobs:
             ${{ env.IMAGE }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # The Go backend, tagged with the same commit; deploy.sh derives its name from the Node image.
+      - uses: docker/build-push-action@v6
+        with:
+          context: go
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: |
+            ${{ env.IMAGE }}-go:${{ github.sha }}
+            ${{ env.IMAGE }}-go:latest
+          cache-from: type=gha,scope=go
+          cache-to: type=gha,mode=max,scope=go
 
   deploy:
     needs: image

@@ -1,11 +1,12 @@
 # Deploying Recall to the VPS
 
-Each merge to `main` builds one Docker image, `ghcr.io/chollak/recall:<sha>`. The deploy job then
+Each merge to `main` builds two Docker images from the same commit: `ghcr.io/chollak/recall:<sha>`
+(Node: web, bot, worker, migrations) and `ghcr.io/chollak/recall-go:<sha>` (the Go backend). The deploy job then
 joins the tailnet as an ephemeral `tag:ci` node, using Tailscale workload identity, so no key is
 stored. It reaches the server over Tailscale SSH as `kapelka`, the same way finance-tracker deploys.
 
 On the server, `deploy/deploy.sh <image>` pulls the image and starts the stack: Postgres,
-migrations, web, bot and worker. It waits for `/api/health`. If the new image is not healthy, it
+migrations, web, bot, worker and `recall-go`. It waits for `/api/health`. If the new image is not healthy, it
 returns to the last good image.
 
 ## Addresses
