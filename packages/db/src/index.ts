@@ -11,6 +11,7 @@ export * from "./repositories/items";
 export * from "./repositories/mentions";
 export * from "./repositories/people";
 export * from "./repositories/processing";
+export * from "./repositories/profile";
 export * from "./repositories/reminders";
 export * from "./repositories/search";
 export * from "./repositories/thoughts";

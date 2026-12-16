@@ -60,6 +60,10 @@ export const users = pgTable("users", {
   /** Morning brief in Telegram: on/off and the local hour it is sent at. */
   briefEnabled: boolean("brief_enabled").notNull().default(true),
   briefHour: smallint("brief_hour").notNull().default(9),
+  /** Short owner profile (projects, goals, close people) put into AI prompts; ≤ 3 600 chars. */
+  profile: text("profile"),
+  /** When the profile was last rewritten from the user's own notes (or by hand). */
+  profileAt: timestamp("profile_at", { withTimezone: true }),
   plan: planEnum("plan").notNull().default("free"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

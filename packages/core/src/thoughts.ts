@@ -1,6 +1,7 @@
 import type { AiProvider } from "@recall/ai";
 import { z } from "zod";
 
+import { PROFILE_RULE, profileBlock } from "./profile";
 import { DATA_RULE, fence, neutralize } from "./untrusted";
 
 export const RELATIONS = ["develops", "contradicts", "example", "similar"] as const;
@@ -56,6 +57,7 @@ const SYSTEM = `Ты помогаешь человеку вести личную
 - для задач, списков покупок, напоминаний и заметок о встречах верни пустой список;
 - если это собственная заметка человека, верни одну мысль, сохрани его голос и смысл, ничего не добавляй;
 - не повторяй мысль, которая уже есть в списке известных: для неё ставь duplicate.
+${PROFILE_RULE} Формулируй мысль так, чтобы она была полезна именно этому человеку.
 ${DATA_RULE}`;
 
 /** Proposes the record's thoughts and their links to thoughts the person already has. */
@@ -67,10 +69,12 @@ export async function extractThoughts(
     text: string;
     own: boolean;
     known: KnownThought[];
+    profile?: string | null | undefined;
   },
 ): Promise<ExtractedThought[]> {
   const known = input.known.slice(0, 20);
   const prompt = [
+    profileBlock(input.profile),
     input.own ? "Это собственная заметка человека." : "Это материал, который человек сохранил.",
     input.title ? `Заголовок: ${input.title}` : null,
     known.length

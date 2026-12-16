@@ -5,6 +5,7 @@ import {
   replaceChunks,
   saveItemThoughts,
   schema,
+  setProfile,
   upsertTelegramUser,
   writeTopic,
 } from "@recall/db";
@@ -67,6 +68,20 @@ describe("answerQuestion", () => {
     const call = ai.calls.find((c) => c.purpose === "chat_answer");
     expect(call?.input).toContain('<source n="1">');
     expect(call?.input).toContain("Вопрос: PARA");
+  });
+
+  it("puts the owner profile first when there is one", async () => {
+    const ai = new FakeAiProvider();
+    const user = await upsertTelegramUser(handle.db, { telegramId: 31 });
+    await seedItem(user.id, ai, "Сто дней", "игра сто дней в телеграме");
+    await setProfile(handle.db, user.id, "Проекты и работа: игра «Сто дней».");
+    ai.respondWith("chat_answer", { answer: "Да [1].", used_sources: [1], used_topics: [] });
+
+    await answerQuestion({ db: handle.db, ai }, user.id, "сто дней");
+    const input = String(ai.calls.find((c) => c.purpose === "chat_answer")?.input);
+    expect(input.startsWith("<profile>\nПроекты и работа: игра «Сто дней».\n</profile>")).toBe(
+      true,
+    );
   });
 
   it("says so without calling the model when nothing matches", async () => {

@@ -5,6 +5,7 @@ import {
   completeBrief,
   countThoughts,
   type Database,
+  getProfile,
   listBirthdays,
   listBriefRecipients,
   markThoughtsShown,
@@ -43,7 +44,11 @@ export async function sendMorningBriefs(
         await completeBrief(deps.db, user.userId, briefId, { text: null, sentAt: null });
         continue;
       }
-      const question = await briefQuestion(deps.ai, { userId: user.userId, thoughts });
+      const question = await briefQuestion(deps.ai, {
+        userId: user.userId,
+        thoughts,
+        profile: await getProfile(deps.db, user.userId),
+      });
       const text = composeBrief({
         thoughts,
         question,

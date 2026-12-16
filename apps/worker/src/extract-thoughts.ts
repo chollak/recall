@@ -108,6 +108,7 @@ export function extractItemThoughts(
       text,
       own,
       known: neighbours,
+      profile: owner?.profile,
     });
     const vectors = extracted.length
       ? await deps.ai.embed(extracted.map(thoughtEmbeddingInput), {
