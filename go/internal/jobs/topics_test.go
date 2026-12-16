@@ -35,8 +35,13 @@ func recordWithThoughts(t *testing.T, db *pgxpool.Pool, userID string, titles ..
 func TestUpdateTopics(t *testing.T) {
 	db := store.TestPool(t)
 	ctx := context.Background()
-	now := time.Now()
 	user := itemsUser(t, db, 885003)
+	if _, err := db.Exec(ctx, `delete from ai_actions where user_id = $1`, user); err != nil {
+		t.Fatal(err)
+	}
+	tashkent, _ := time.LoadLocation("Asia/Tashkent")
+	y, m, d := time.Now().In(tashkent).Date()
+	now := time.Date(y, m, d, 4, 0, 0, 0, tashkent) // pages are written at night only
 	for _, q := range []string{`delete from topics where user_id = $1`, `update items set topics_at = now() where topics_at is null and $1::uuid is not null`} {
 		if _, err := db.Exec(ctx, q, user); err != nil {
 			t.Fatal(err)
@@ -52,6 +57,9 @@ func TestUpdateTopics(t *testing.T) {
 			{"page": null, "newTitle": "Скоринг", "newSummary": "Как", "parent": null, "thoughts": []int{1}}}}).
 		RespondWith("write_topic", map[string]any{"summary": "Как оценивают заёмщиков", "body": "Скоринг ИП смотрит на оборот [1].", "split": nil})
 	job := &Topics{DB: db, AI: f, Log: log}
+	if n, err := job.Run(ctx, now.Add(8*time.Hour)); err != nil || n != 0 {
+		t.Fatalf("daytime run wrote %d, %v", n, err)
+	}
 	if n, err := job.Run(ctx, now); err != nil || n != 1 {
 		t.Fatalf("written %d, %v", n, err)
 	}
@@ -98,5 +106,21 @@ func TestUpdateTopics(t *testing.T) {
 		from topics t where user_id = $1 and title = 'Условия'`, user, page.ID).Scan(&childBody, &childParent, &childRefs, &backlinks)
 	if refs != 3 || revisions != 3 || childBody != "Лимит [2]. Срок [3]. Старое [1]." || childParent != page.ID || childRefs != 3 || backlinks != 1 {
 		t.Errorf("refs %d revisions %d child %q parent %v refs %d backlinks %d", refs, revisions, childBody, childParent == page.ID, childRefs, backlinks)
+	}
+
+	// Rewrites of one page before a report are one action; «Отменить» goes back to before them.
+	var action string
+	var n int
+	_ = db.QueryRow(ctx, `select count(*), min(id::text) from ai_actions where user_id = $1 and summary = 'Обновил тему «Service-credit»'`, user).Scan(&n, &action)
+	if n != 1 {
+		t.Fatalf("update actions: %d", n)
+	}
+	if _, err := store.UndoAction(ctx, db, user, action); err != nil {
+		t.Fatal(err)
+	}
+	var body string
+	_ = db.QueryRow(ctx, `select body from topics where id = $1`, page.ID).Scan(&body)
+	if body != "Старое [1]." {
+		t.Errorf("undone body %q", body)
 	}
 }
