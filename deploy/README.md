@@ -1,25 +1,25 @@
 # Deploying Recall to the VPS
 
 Each merge to `main` builds two Docker images from the same commit: `ghcr.io/chollak/recall:<sha>`
-(Node: web, bot, migrations) and `ghcr.io/chollak/recall-go:<sha>` (the Go backend). The deploy job then
+(Node: web, migrations) and `ghcr.io/chollak/recall-go:<sha>` (the Go backend). The deploy job then
 joins the tailnet as an ephemeral `tag:ci` node, using Tailscale workload identity, so no key is
 stored. It reaches the server over Tailscale SSH as `kapelka`, the same way finance-tracker deploys.
 
 On the server, `deploy/deploy.sh <image>` pulls the image and starts the stack: Postgres,
-migrations, web, bot and `recall-go`. It waits for `/api/health`. If the new image is not healthy, it
+migrations, web and `recall-go` (bot and background jobs). It waits for `/api/health`. If the new image is not healthy, it
 returns to the last good image.
 
 ## Addresses
 
 The server is closed to the internet, and Tailscale Funnel publishes the two apps:
 
-| Port  | Service | Why this port                                          |
-| ----- | ------- | ------------------------------------------------------ |
-| 443   | —       | finance-tracker                                        |
-| 8443  | bot     | the Telegram webhook accepts only 443, 80, 88 and 8443 |
-| 10000 | web     | one of the three ports Funnel allows                   |
+| Port  | Service           | Why this port                                          |
+| ----- | ----------------- | ------------------------------------------------------ |
+| 443   | —                 | finance-tracker                                        |
+| 8443  | bot (`recall-go`) | the Telegram webhook accepts only 443, 80, 88 and 8443 |
+| 10000 | web               | one of the three ports Funnel allows                   |
 
-Inside the server, everything listens on 127.0.0.1 only (3100 web, 3101 bot), so ufw stays as it is.
+Inside the server, everything listens on 127.0.0.1 only (3100 web, 3101 bot in `recall-go`), so ufw stays as it is.
 
 ## One-time setup
 
@@ -72,7 +72,7 @@ c="docker compose -f docker-compose.prod.yml --env-file .env.production"
 $c exec backup ls -lh /backups                                  # list
 $c exec backup cat /backups/recall-2026-12-09.dump > ~/recall.dump   # copy out
 # Restore (stops the apps, replaces the data):
-$c stop web bot recall-go
+$c stop web recall-go
 $c exec -T backup pg_restore --clean --if-exists -h postgres -U recall -d recall < ~/recall.dump
-$c start web bot recall-go
+$c start web recall-go
 ```
