@@ -183,8 +183,10 @@ async function runSweep() {
     const briefs = await sendMorningBriefs(deps);
     if (briefs) logger.info({ count: briefs }, "morning briefs sent");
   }
-  const profiles = await refreshProfiles(deps);
-  if (profiles) logger.info({ count: profiles }, "owner profiles rewritten");
+  if (!handedToGo.has("profile")) {
+    const profiles = await refreshProfiles(deps);
+    if (profiles) logger.info({ count: profiles }, "owner profiles rewritten");
+  }
   // New records get thoughts here too: within a minute of being ready, and old ones as backfill.
   for (const item of await listItemsWithoutThoughts(database.db, 10))
     await enqueueExtractThoughts(boss, { itemId: item.id, userId: item.userId });
