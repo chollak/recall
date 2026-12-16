@@ -192,3 +192,31 @@ func CountAICalls(ctx context.Context, db *pgxpool.Pool, userID string, purposes
 	}
 	return n, *oldest, nil
 }
+
+// UpcomingReminder is a pending reminder with what it is about.
+type UpcomingReminder struct {
+	At    time.Time
+	Title string
+}
+
+// UpcomingReminders lists the user's pending reminders, soonest first, and their timezone.
+func UpcomingReminders(ctx context.Context, db *pgxpool.Pool, userID string, limit int) ([]UpcomingReminder, string, error) {
+	var tz string
+	if err := db.QueryRow(ctx, `select timezone from users where id = $1`, userID).Scan(&tz); err != nil {
+		return nil, "", fmt.Errorf("user timezone: %w", err)
+	}
+	rows, err := db.Query(ctx, `select r.remind_at, coalesce(nullif(i.title, ''), left(coalesce(i.clean_text, i.raw_text, ''), 120))
+		from reminders r join items i on i.id = r.item_id and i.user_id = r.user_id
+		where r.user_id = $1 and r.status = 'pending' order by r.remind_at limit $2`, userID, limit)
+	if err != nil {
+		return nil, "", fmt.Errorf("upcoming reminders: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (UpcomingReminder, error) {
+		var u UpcomingReminder
+		return u, r.Scan(&u.At, &u.Title)
+	})
+	if err != nil {
+		return nil, "", fmt.Errorf("upcoming reminders: %w", err)
+	}
+	return out, tz, nil
+}
