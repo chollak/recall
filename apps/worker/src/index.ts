@@ -170,7 +170,7 @@ async function runSweep() {
     const digests = await sendWeeklyDigests(deps);
     if (digests) logger.info({ count: digests }, "weekly digests sent");
   }
-  if (contactsBox) {
+  if (contactsBox && !handedToGo.has("contacts")) {
     const contacts = await syncDueContacts({
       db: database.db,
       logger,

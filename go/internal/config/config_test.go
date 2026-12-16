@@ -47,3 +47,15 @@ func TestLoadRequiresDatabase(t *testing.T) {
 		t.Fatalf("expected missing DATABASE_URL, got %v", err)
 	}
 }
+
+func TestCredentialsKeyFallsBackToWebhookSecret(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://x/y", "TELEGRAM_WEBHOOK_SECRET": "hook-secret-0123456"}
+	cfg, _ := Load(env(base))
+	if cfg.CredentialsKey != "hook-secret-0123456" {
+		t.Errorf("got %q", cfg.CredentialsKey)
+	}
+	base["CREDENTIALS_KEY"] = "own-key-0123456789"
+	if cfg, _ := Load(env(base)); cfg.CredentialsKey != "own-key-0123456789" {
+		t.Errorf("got %q", cfg.CredentialsKey)
+	}
+}
