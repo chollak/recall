@@ -1,9 +1,10 @@
-import { answerQuestion } from "@recall/core/chat";
+import type { ChatAnswer } from "@recall/core/chat";
 import { checkAiLimit, limitMessage } from "@recall/core/rate-limit";
 import { searchItems } from "@recall/core/search";
-import { listItems, listTagsForItems, listUserTagNames } from "@recall/db";
+import { findTopicByTitle, listItems, listTagsForItems, listUserTagNames } from "@recall/db";
 import { KIND_LABEL, TYPE_LABEL } from "@/server/item-view";
-import { getAi, getDb } from "@/server/runtime";
+import { askRecall } from "@/server/recall-go";
+import { getAi, getDb, getRecallGo } from "@/server/runtime";
 import {
   hasFilter,
   PERIOD_LABEL,
@@ -95,11 +96,24 @@ export default async function SearchPage({
   const filtered = hasFilter(params);
   const { db } = getDb();
   // A query searches by meaning and words; filters alone list the matching records, newest first.
-  const limit = q ? await checkAiLimit(db, user.id, ask ? "chat" : "search") : null;
-  const limited =
-    limit && !limit.ok ? limitMessage(ask ? "chat" : "search", limit.retryAfterMinutes) : null;
-  const answer =
-    ask && q && !limited ? await answerQuestion({ db, ai: getAi() }, user.id, q) : null;
+  // Questions are capped by the Go program, which answers them; searches here.
+  const limit = q && !ask ? await checkAiLimit(db, user.id, "search") : null;
+  let limited = limit && !limit.ok ? limitMessage("search", limit.retryAfterMinutes) : null;
+  let answer: ChatAnswer | null = null;
+  if (ask && q) {
+    const asked = await askRecall(getRecallGo(), user.id, q);
+    if (asked.ok) {
+      const pages = await Promise.all(
+        asked.topicTitles.map((t) => findTopicByTitle(db, user.id, t)),
+      );
+      answer = {
+        ...asked.answer,
+        topics: pages.flatMap((p) => (p ? [{ id: p.id, title: p.title }] : [])),
+      };
+    } else {
+      limited = limitMessage("chat", asked.retryAfterMinutes);
+    }
+  }
   const results =
     limited || answer
       ? []

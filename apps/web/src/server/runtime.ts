@@ -1,7 +1,8 @@
-import { type AiProvider, createLiveAiProvider } from "@recall/ai";
+import type { AiProvider } from "@recall/ai";
 import { credentialsSecret, envSchema, parseEnv } from "@recall/core";
-import { createDb, type DbHandle, recordAiCall } from "@recall/db";
+import { createDb, type DbHandle } from "@recall/db";
 import { createLogger, type Logger } from "@recall/observability";
+import { type RecallGo, recallGoAi } from "./recall-go";
 
 const webEnv = envSchema
   .pick({
@@ -12,6 +13,7 @@ const webEnv = envSchema
     CREDENTIALS_KEY: true,
     BETTERSTACK_SOURCE_TOKEN: true,
     BETTERSTACK_INGESTING_HOST: true,
+    RECALL_GO_URL: true,
   })
   .partial({ TELEGRAM_WEBHOOK_SECRET: true });
 
@@ -45,16 +47,21 @@ export function getLogger(): Logger {
 
 let ai: AiProvider | undefined;
 
-/** Search and chat need OpenAI; the rest of the site works without the key. */
+/**
+ * The Go program does the web app's AI work: the web app holds no OpenAI key. Search and
+ * «Спросить ИИ» need it; the rest of the site works without it.
+ */
+export function getRecallGo(): RecallGo {
+  const env = parseEnv(webEnv);
+  const key = credentialsSecret(env);
+  if (!key)
+    throw new Error("CREDENTIALS_KEY or TELEGRAM_WEBHOOK_SECRET is needed to reach the Go API");
+  return { url: env.RECALL_GO_URL, key };
+}
+
+/** Embeddings for search, through the Go program. */
 export function getAi(): AiProvider {
-  if (!ai) {
-    const { OPENAI_API_KEY } = parseEnv(envSchema.pick({ OPENAI_API_KEY: true }));
-    ai = createLiveAiProvider({
-      openaiApiKey: OPENAI_API_KEY,
-      recorder: (record) => recordAiCall(getDb().db, record),
-      onRecordError: (err) => getLogger().warn({ err }, "failed to record AI call"),
-    });
-  }
+  ai ??= recallGoAi(getRecallGo());
   return ai;
 }
 
