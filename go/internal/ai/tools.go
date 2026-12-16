@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -159,11 +160,11 @@ func (f *Fake) ScriptSteps(purpose string, replies ...StepReply) *Fake {
 func (f *Fake) Step(_ context.Context, req StepRequest) (StepReply, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	last := ""
-	if n := len(req.Input); n > 0 {
-		last = string(req.Input[n-1])
+	items := make([]string, len(req.Input))
+	for i, in := range req.Input {
+		items[i] = string(in)
 	}
-	f.Calls = append(f.Calls, FakeCall{"step", req.Purpose, req.UserID, last})
+	f.Calls = append(f.Calls, FakeCall{"step", req.Purpose, req.UserID, strings.Join(items, "\n")})
 	queue := f.steps[req.Purpose]
 	if len(queue) == 0 {
 		return StepReply{}, fmt.Errorf("fake ai: no step left for purpose %q", req.Purpose)
