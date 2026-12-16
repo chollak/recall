@@ -1,12 +1,12 @@
 # Deploying Recall to the VPS
 
 Each merge to `main` builds two Docker images from the same commit: `ghcr.io/chollak/recall:<sha>`
-(Node: web, bot, worker, migrations) and `ghcr.io/chollak/recall-go:<sha>` (the Go backend). The deploy job then
+(Node: web, bot, migrations) and `ghcr.io/chollak/recall-go:<sha>` (the Go backend). The deploy job then
 joins the tailnet as an ephemeral `tag:ci` node, using Tailscale workload identity, so no key is
 stored. It reaches the server over Tailscale SSH as `kapelka`, the same way finance-tracker deploys.
 
 On the server, `deploy/deploy.sh <image>` pulls the image and starts the stack: Postgres,
-migrations, web, bot, worker and `recall-go`. It waits for `/api/health`. If the new image is not healthy, it
+migrations, web, bot and `recall-go`. It waits for `/api/health`. If the new image is not healthy, it
 returns to the last good image.
 
 ## Addresses
@@ -51,7 +51,7 @@ All commands run on the server, in `~/recall/deploy`:
 
 ```sh
 docker compose -f docker-compose.prod.yml --env-file .env.production ps
-docker compose -f docker-compose.prod.yml --env-file .env.production logs -f worker
+docker compose -f docker-compose.prod.yml --env-file .env.production logs -f recall-go
 docker compose -f docker-compose.prod.yml --env-file .env.production exec postgres pg_dump -U recall recall > backup.sql
 ```
 
@@ -72,7 +72,7 @@ c="docker compose -f docker-compose.prod.yml --env-file .env.production"
 $c exec backup ls -lh /backups                                  # list
 $c exec backup cat /backups/recall-2026-12-09.dump > ~/recall.dump   # copy out
 # Restore (stops the apps, replaces the data):
-$c stop web bot worker
+$c stop web bot recall-go
 $c exec -T backup pg_restore --clean --if-exists -h postgres -U recall -d recall < ~/recall.dump
-$c start web bot worker
+$c start web bot recall-go
 ```
