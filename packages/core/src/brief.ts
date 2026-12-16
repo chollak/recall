@@ -1,6 +1,7 @@
 import type { AiProvider } from "@recall/ai";
 import { z } from "zod";
 
+import { PROFILE_RULE, profileBlock } from "./profile";
 import { DATA_RULE, neutralize } from "./untrusted";
 
 /** The brief goes out from the user's brief hour until this many hours later (e.g. 9:00–11:59). */
@@ -42,12 +43,13 @@ const questionSchema = z.object({ question: z.string().min(1).max(300) });
 const SYSTEM = `Ты помогаешь человеку думать над его собственными мыслями.
 По списку его мыслей задай один короткий вопрос (до 200 символов), который заставит применить их к своей жизни или работе сегодня.
 Конкретно, без пафоса и без «как вы думаете». На «ты» не переходи, обращайся на «вы». Пиши по-русски.
+${PROFILE_RULE}
 ${DATA_RULE}`;
 
 /** One reflective question about today's thoughts; null when AI fails (the brief goes out anyway). */
 export async function briefQuestion(
   ai: AiProvider,
-  input: { userId: string; thoughts: BriefThought[] },
+  input: { userId: string; thoughts: BriefThought[]; profile?: string | null | undefined },
 ): Promise<string | null> {
   if (input.thoughts.length === 0) return null;
   try {
@@ -56,9 +58,12 @@ export async function briefQuestion(
       purpose: "brief_question",
       userId: input.userId,
       system: SYSTEM,
-      prompt: neutralize(
-        input.thoughts.map((t, i) => `${i + 1}. ${t.title} — ${t.body}`).join("\n"),
-      ),
+      prompt: [
+        profileBlock(input.profile),
+        neutralize(input.thoughts.map((t, i) => `${i + 1}. ${t.title} — ${t.body}`).join("\n")),
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
       schema: questionSchema,
       maxTokens: 300,
     });

@@ -4,10 +4,12 @@ import {
   findIntroPath,
   findSimilarThoughts,
   findSimilarTopics,
+  getProfile,
   getTopic,
   listPeople,
 } from "@recall/db";
 import { z } from "zod";
+import { PROFILE_RULE, profileBlock } from "./profile";
 import { searchItems } from "./search";
 import { DATA_RULE, fence } from "./untrusted";
 
@@ -69,6 +71,7 @@ const SYSTEM = `Ты отвечаешь на вопросы пользовате
 - В блоке <thoughts> — выводы, которые пользователь уже сделал сам, и его мнения. Опирайся на них в первую очередь и говори «вы уже отмечали, что…». На мысли номер источника не ставь.
 - Пиши простым текстом без Markdown: без **, #, таблиц. Списки — строками, начинающимися с «— ».
 - ${DATA_RULE}
+- ${PROFILE_RULE}
 - В used_sources перечисли номера источников, на которые ты сослался.
 ${SYSTEM_TOPICS}`;
 
@@ -174,11 +177,12 @@ export async function answerQuestion(
   const q = question.trim();
   if (!q) return { answer: NOTHING_FOUND, citations: [] };
   const [vector] = await deps.ai.embed([q], { purpose: "embed_query", userId });
-  const [results, people, thoughts, topics] = await Promise.all([
+  const [results, people, thoughts, topics, profile] = await Promise.all([
     searchItems(deps, userId, q, SOURCES_LIMIT).then((r) => r.slice(0, SOURCES_LIMIT)),
     describePeople(deps.db, userId),
     vector ? thoughtsContext(deps.db, userId, vector) : null,
     vector ? describeTopics(deps.db, userId, vector) : null,
+    getProfile(deps.db, userId),
   ]);
   if (results.length === 0 && !people && !thoughts && !topics)
     return { answer: NOTHING_FOUND, citations: [] };
@@ -211,7 +215,9 @@ export async function answerQuestion(
     purpose: "chat_answer",
     userId,
     system: SYSTEM,
-    prompt: [topics?.text, thoughts, people, context, `Вопрос: ${q}`].filter(Boolean).join("\n\n"),
+    prompt: [profileBlock(profile), topics?.text, thoughts, people, context, `Вопрос: ${q}`]
+      .filter(Boolean)
+      .join("\n\n"),
     schema: answerSchema,
     maxTokens: 4_000,
   });

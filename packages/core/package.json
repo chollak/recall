@@ -18,6 +18,7 @@
     "./topic-lint": "./src/topic-lint.ts",
     "./topic-export": "./src/topic-export.ts",
     "./brief": "./src/brief.ts",
+    "./profile": "./src/profile.ts",
     "./secret-box": "./src/secret-box.ts",
     "./family": "./src/family.ts",
     "./vcard": "./src/vcard.ts",
