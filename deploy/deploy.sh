@@ -9,10 +9,13 @@ cd "$(dirname "$0")"
 
 IMAGE="${1:?usage: deploy.sh <image>}"
 GOOD_FILE=.last-good-image
+# The compose file that ran the last good image: a rollback needs its commands, not the new ones.
+GOOD_COMPOSE=.last-good-compose.yml
+COMPOSE_FILE=docker-compose.prod.yml
 HEALTH_URL="http://127.0.0.1:${WEB_HOST_PORT:-3100}/api/health"
 
 say() { printf 'recall-deploy: %s\n' "$*"; }
-compose() { RECALL_IMAGE="$1" docker compose -f docker-compose.prod.yml --env-file .env.production "${@:2}"; }
+compose() { RECALL_IMAGE="$1" docker compose -f "$COMPOSE_FILE" --env-file .env.production "${@:2}"; }
 
 [ -f .env.production ] || { say ".env.production is missing; see deploy/README.md"; exit 1; }
 
@@ -27,10 +30,22 @@ healthy() {
   return 1
 }
 
+# The web answers /api/health; the other services have no probe, so check they stay up a while.
+services_stay_up() {
+  sleep 20
+  local svc id state
+  for svc in $(compose "$1" config --services); do
+    [ "$svc" = migrate ] && continue
+    id="$(compose "$1" ps -q "$svc")"
+    state="$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$id" 2>/dev/null || true)"
+    [ "$state" = "true 0" ] || { say "$svc did not stay up ($state)"; return 1; }
+  done
+}
+
 up() {
   compose "$1" pull --quiet &&
     compose "$1" up -d --remove-orphans >/dev/null 2>&1 &&
-    healthy
+    healthy && services_stay_up "$1"
 }
 
 # Each image is ~2 GB on a small disk. Keep the newest KEEP_IMAGES of this repository plus the
@@ -50,6 +65,7 @@ good="$(cat "$GOOD_FILE" 2>/dev/null || true)"
 say "deploying ${IMAGE##*:} (last good ${good##*:})"
 if up "$IMAGE"; then
   printf '%s\n' "$IMAGE" >"$GOOD_FILE"
+  cp "$COMPOSE_FILE" "$GOOD_COMPOSE"
   docker image prune -f >/dev/null
   prune_old_images "$IMAGE" "$good"
   say "deployed"
@@ -59,6 +75,7 @@ compose "$IMAGE" ps --format '{{.Service}} {{.State}} {{.Status}}' | sed 's/^/  
 [ -n "$good" ] || { say "failed and there is no good image to roll back to"; exit 3; }
 say "failed; rolling back to ${good##*:}"
 # Migrations only add; the previous code runs on the newer schema.
+[ -f "$GOOD_COMPOSE" ] && COMPOSE_FILE="$GOOD_COMPOSE"
 if up "$good"; then say "rolled back, healthy"; exit 2; fi
 say "the rollback failed too"
 exit 3
