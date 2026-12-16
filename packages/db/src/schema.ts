@@ -5,6 +5,7 @@ import {
   boolean,
   customType,
   index,
+  jsonb,
   integer,
   numeric,
   pgEnum,
@@ -523,3 +524,24 @@ export const contactAccounts = pgTable("contact_accounts", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/**
+ * What Recall changed by itself (merged two people cards, rewrote a page…), for the morning
+ * report and its «Отменить» button. `undo` holds what is needed to put things back.
+ */
+export const aiActions = pgTable(
+  "ai_actions",
+  {
+    id: id(),
+    userId: userRef(),
+    /** e.g. "merge_people". */
+    kind: text("kind").notNull(),
+    /** One line for the report, e.g. «Склеил «Азиз» с «Азиз Каримов»». */
+    summary: text("summary").notNull(),
+    undo: jsonb("undo").notNull(),
+    reportedAt: timestamp("reported_at", { withTimezone: true }),
+    undoneAt: timestamp("undone_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ai_actions_user_created_idx").on(t.userId, t.createdAt)],
+);
