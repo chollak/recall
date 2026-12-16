@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chollak/recall/go/internal/ai"
 )
@@ -79,5 +80,40 @@ func TestHelpers(t *testing.T) {
 	}
 	if CleanTitle("a: b?") != "a b" {
 		t.Error("cleanTitle")
+	}
+}
+
+func TestRewriteFacts(t *testing.T) {
+	f := ai.NewFake().RespondWith("write_topic", map[string]any{"summary": "s", "body": "# Т\n\nТекст [3].\n\n## История\n\n- старое", "split": nil,
+		"facts": []map[string]any{
+			{"statement": "  Лимит   500 млн ", "source": 3, "replaces": []int{1, 0, 4}},
+			{"statement": "Не отсюда", "source": 1, "replaces": []int{}},
+			{"statement": " ", "source": 3, "replaces": []int{}},
+		}})
+	r, err := RewritePage(context.Background(), f, RewriteInput{UserID: "u", Title: "Т", Body: "Было.\n\n## История\n\n- x",
+		Sources: []Source{src("a")}, Refs: []int{3}, Facts: []Fact{{Statement: "Лимит 300 млн"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Body != "Текст [3]." || !reflect.DeepEqual(r.Facts, []NewFact{{Statement: "Лимит 500 млн", Ref: 3, Replaces: []int{1}}}) {
+		t.Errorf("got %q %+v", r.Body, r.Facts)
+	}
+	if in := f.Calls[0].Input; strings.Contains(in, "## История") || !strings.Contains(in, "1. (0001-01-01) Лимит 300 млн") {
+		t.Errorf("prompt %s", in)
+	}
+}
+
+func TestWithHistory(t *testing.T) {
+	d := func(day int) time.Time { return time.Date(2026, 3, day, 0, 0, 0, 0, time.UTC) }
+	got := WithHistory("Текст.\n\n## История\n\n- старое", []Past{
+		{Statement: "А", Observed: d(1), Ending: d(5), Ref: 2},
+		{Statement: "Б", Observed: d(2), Ending: d(9)},
+	})
+	want := "Текст.\n\n## История\n\n- 02.03.2026–09.03.2026: Б\n- 01.03.2026–05.03.2026: А [2]"
+	if got != want {
+		t.Errorf("got %q", got)
+	}
+	if WithHistory("Текст.", nil) != "Текст." || StripHistory("## История\n- x") != "" {
+		t.Error("empty history")
 	}
 }

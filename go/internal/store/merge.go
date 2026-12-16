@@ -321,5 +321,5 @@ func restoreTopic(ctx context.Context, tx pgx.Tx, userID string, u topicUndo) er
 	if tag.RowsAffected() == 0 {
 		return ErrChangedSince
 	}
-	return nil
+	return undoFacts(ctx, tx, userID, u.TopicID, u.Before)
 }

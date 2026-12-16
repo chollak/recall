@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/chollak/recall/go/internal/ai"
@@ -170,7 +171,25 @@ func CleanTitle(title string) string {
 type Rewrite struct {
 	Summary, Body string
 	Split         *Split
+	Facts         []NewFact
 }
+
+// Fact is a dated statement already on the page, numbered from 1 for the model.
+type Fact struct {
+	Statement string
+	Observed  time.Time
+}
+
+// NewFact is a statement learned from one of the new thoughts. Replaces are numbers of
+// current facts it makes out of date: they move to the page's «История».
+type NewFact struct {
+	Statement string
+	Ref       int
+	Replaces  []int
+}
+
+// MaxNewFacts a rewrite may add; a page is not a transcript.
+const MaxNewFacts = 8
 
 // Split is a subtopic moved onto its own child page.
 type Split struct {
@@ -182,16 +201,21 @@ var rewriteSystem = fmt.Sprintf(`Ты ведёшь страницу личной
 - Дописывай и уточняй, а не переписывай с нуля. Всё ценное из текущего текста сохрани.
 - Структура: короткое введение в 1–2 предложения, дальше разделы «## …» по подтемам. Списки и короткие абзацы. Без заголовка «# …» в начале: название страницы показывается отдельно.
 - Каждый факт или вывод из мысли помечай номером источника в квадратных скобках: [3]. Номера уже стоящих ссылок не меняй и не придумывай новых номеров.
-- Если новая мысль спорит с тем, что уже написано, не стирай старое: добавь «⚠️ Противоречие:» с обоими вариантами и их источниками.
+- Текст страницы описывает, как обстоят дела сейчас. Если новая мысль сообщает, что что-то изменилось со временем (цена, должность, план, решение), перепиши текст под новое положение дел, а старый факт укажи в replaces: он уйдёт в раздел «История».
+- Если новая мысль спорит с написанным и непонятно, что верно, не стирай старое: добавь «⚠️ Противоречие:» с обоими вариантами и их источниками.
+- facts — до %d коротких проверяемых утверждений из новых мыслей (кто, что, сколько, когда), каждое с номером источника source. replaces — номера текущих фактов, которые это утверждение отменяет, иначе пустой список. Мнения и общие рассуждения фактами не считаются.
+- Раздел «## История» ведёт программа: не пиши его.
 - Мнение человека (его take) — самое ценное, выделяй его как «Моё мнение: …».
 - На другие страницы ссылайся как [[Название]], только на страницы из списка.
 - summary — одно предложение, о чём страница сейчас.
 - Если текст длиннее %d символов, вынеси самую большую подтему в split: её название, summary и полный текст с теми же номерами источников, а в основной странице оставь 1–2 предложения и ссылку [[Название подтемы]]. Иначе split = null.
 - Пиши по-русски, сжато, без воды и без «в статье говорится».
-%s`, SplitAtChars, prompt.DataRule)
+%s`, MaxNewFacts, SplitAtChars, prompt.DataRule)
 
-var rewriteSchema = json.RawMessage(`{"type":"object","additionalProperties":false,"required":["summary","body","split"],
+var rewriteSchema = json.RawMessage(`{"type":"object","additionalProperties":false,"required":["summary","body","split","facts"],
 "properties":{"summary":{"type":"string"},"body":{"type":"string"},
+"facts":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["statement","source","replaces"],
+  "properties":{"statement":{"type":"string"},"source":{"type":"integer"},"replaces":{"type":"array","items":{"type":"integer"}}}}},
 "split":{"anyOf":[{"type":"null"},{"type":"object","additionalProperties":false,"required":["title","summary","body"],
   "properties":{"title":{"type":"string"},"summary":{"type":"string"},"body":{"type":"string"}}}]}}}`)
 
@@ -201,6 +225,7 @@ type RewriteInput struct {
 	Sources                      []Source
 	Refs                         []int // Refs[i] is Sources[i]'s citation number
 	OtherTitles                  []string
+	Facts                        []Fact // current facts, numbered from 1
 }
 
 // RewritePage writes new thoughts into a page, keeping what is there.
@@ -224,6 +249,14 @@ func RewritePage(ctx context.Context, p ai.Provider, in RewriteInput) (Rewrite, 
 		}
 		others = "Другие страницы: " + strings.Join(t, "; ")
 	}
+	facts := ""
+	if len(in.Facts) > 0 {
+		fl := make([]string, len(in.Facts))
+		for i, f := range in.Facts {
+			fl[i] = fmt.Sprintf("%d. (%s) %s", i+1, f.Observed.Format("2006-01-02"), f.Statement)
+		}
+		facts = "Текущие факты страницы:\n" + prompt.Neutralize(strings.Join(fl, "\n"))
+	}
 	about := ""
 	if in.Summary != "" {
 		about = "О чём: " + in.Summary
@@ -236,16 +269,38 @@ func RewritePage(ctx context.Context, p ai.Provider, in RewriteInput) (Rewrite, 
 			Summary string `json:"summary"`
 			Body    string `json:"body"`
 		} `json:"split"`
+		Facts []struct {
+			Statement string `json:"statement"`
+			Source    int    `json:"source"`
+			Replaces  []int  `json:"replaces"`
+		} `json:"facts"`
 	}
 	if err := p.GenerateObject(ctx, ai.ObjectRequest{
 		Call: ai.Call{Purpose: "write_topic", UserID: in.UserID}, Tier: ai.Fast, System: rewriteSystem,
-		Prompt: prompt.Join("Страница: "+in.Title, about, prompt.Fence("page", body),
+		Prompt: prompt.Join("Страница: "+in.Title, about, prompt.Fence("page", StripHistory(body)), facts,
 			"Новые мысли:\n"+prompt.Neutralize(strings.Join(lines, "\n")), others),
 		Schema: rewriteSchema, MaxTokens: 6000,
 	}, &r); err != nil {
 		return Rewrite{}, err
 	}
-	out := Rewrite{Summary: strings.TrimSpace(r.Summary), Body: stripHeading(strings.TrimSpace(r.Body))}
+	out := Rewrite{Summary: strings.TrimSpace(r.Summary), Body: StripHistory(stripHeading(strings.TrimSpace(r.Body)))}
+	known := map[int]bool{}
+	for _, ref := range in.Refs {
+		known[ref] = true
+	}
+	for _, f := range r.Facts {
+		st := cut(strings.TrimSpace(spaces.ReplaceAllString(f.Statement, " ")), 300)
+		if st == "" || !known[f.Source] || len(out.Facts) == MaxNewFacts {
+			continue
+		}
+		nf := NewFact{Statement: st, Ref: f.Source}
+		for _, n := range f.Replaces {
+			if n >= 1 && n <= len(in.Facts) {
+				nf.Replaces = append(nf.Replaces, n)
+			}
+		}
+		out.Facts = append(out.Facts, nf)
+	}
 	if out.Summary == "" || out.Body == "" {
 		return Rewrite{}, fmt.Errorf("%w: page rewrite misses summary or body", ai.ErrOutput)
 	}
@@ -260,6 +315,45 @@ func RewritePage(ctx context.Context, p ai.Provider, in RewriteInput) (Rewrite, 
 }
 
 func stripHeading(body string) string { return leadingH1.ReplaceAllString(body, "") }
+
+// HistoryHeading opens the page section the program keeps: facts that are no longer true.
+const HistoryHeading = "## История"
+
+// StripHistory drops the «История» section, which is rebuilt from facts on every write.
+func StripHistory(body string) string {
+	if i := strings.Index(body, "\n"+HistoryHeading); i >= 0 {
+		return strings.TrimSpace(body[:i])
+	}
+	if strings.HasPrefix(body, HistoryHeading) {
+		return ""
+	}
+	return body
+}
+
+// Past is a fact that stopped being true.
+type Past struct {
+	Statement        string
+	Observed, Ending time.Time
+	Ref              int // 0 when the source is gone
+}
+
+// WithHistory appends the «История» section, newest change first; past is in any order.
+func WithHistory(body string, past []Past) string {
+	body = StripHistory(body)
+	if len(past) == 0 {
+		return body
+	}
+	sort.SliceStable(past, func(i, j int) bool { return past[i].Ending.After(past[j].Ending) })
+	lines := []string{body, "", HistoryHeading, ""}
+	for _, p := range past {
+		line := fmt.Sprintf("- %s–%s: %s", p.Observed.Format("02.01.2006"), p.Ending.Format("02.01.2006"), p.Statement)
+		if p.Ref > 0 {
+			line += fmt.Sprintf(" [%d]", p.Ref)
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, "\n")
+}
 
 // LostTooMuch is true when a rewrite threw away too much of the old page and moved nothing out.
 func LostTooMuch(oldBody string, r Rewrite) bool {

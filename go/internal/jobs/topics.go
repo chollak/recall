@@ -92,6 +92,15 @@ func (t *Topics) update(ctx context.Context, ref store.ItemRef, now time.Time) (
 	if err != nil {
 		return 0, err
 	}
+	owner, err := store.GetOwner(ctx, t.DB, ref.UserID)
+	if err != nil {
+		return 0, err
+	}
+	// Fact dates are shown in the person's own calendar.
+	loc, err := time.LoadLocation(owner.Timezone)
+	if err != nil {
+		loc, _ = time.LoadLocation("Asia/Tashkent")
+	}
 	plans, err := topics.Route(ctx, t.AI, ref.UserID, sources, candidates)
 	if err != nil && !badAnswer(err) {
 		return 0, err
@@ -107,7 +116,7 @@ func (t *Topics) update(ctx context.Context, ref store.ItemRef, now time.Time) (
 				picked = append(picked, thoughts[n-1])
 			}
 		}
-		n, err := t.apply(ctx, ref.UserID, plan, picked, now)
+		n, err := t.apply(ctx, ref.UserID, plan, picked, now, loc)
 		if err != nil && !badAnswer(err) && !errors.Is(err, store.ErrTopicConflict) {
 			return written, err
 		}
@@ -147,7 +156,7 @@ func (t *Topics) withParents(ctx context.Context, userID string, similar []store
 	return out, nil
 }
 
-func (t *Topics) apply(ctx context.Context, userID string, plan topics.Plan, picked []store.TopicThought, now time.Time) (int, error) {
+func (t *Topics) apply(ctx context.Context, userID string, plan topics.Plan, picked []store.TopicThought, now time.Time, loc *time.Location) (int, error) {
 	var topic store.Topic
 	var ok bool
 	var err error
@@ -160,7 +169,11 @@ func (t *Topics) apply(ctx context.Context, userID string, plan topics.Plan, pic
 	}
 	known := map[int]string{}
 	base := 0
+	var facts []store.TopicFact
 	if ok {
+		if facts, err = store.TopicFacts(ctx, t.DB, userID, topic.ID); err != nil {
+			return 0, err
+		}
 		if known, err = store.TopicSources(ctx, t.DB, userID, topic.ID); err != nil {
 			return 0, err
 		}
@@ -174,6 +187,14 @@ func (t *Topics) apply(ctx context.Context, userID string, plan topics.Plan, pic
 	}
 	in := topics.RewriteInput{UserID: userID}
 	newSources := map[string]int{}
+	byRef := map[int]store.TopicThought{}
+	var current []store.TopicFact
+	for _, f := range facts {
+		if f.Ended.IsZero() {
+			current = append(current, f)
+			in.Facts = append(in.Facts, topics.Fact{Statement: f.Statement, Observed: f.Observed.In(loc)})
+		}
+	}
 	for _, th := range picked {
 		if cited[th.ID] {
 			continue
@@ -182,6 +203,7 @@ func (t *Topics) apply(ctx context.Context, userID string, plan topics.Plan, pic
 		in.Sources = append(in.Sources, topics.Source{Title: th.Title, Body: th.Body, UserTake: th.UserTake})
 		in.Refs = append(in.Refs, ref)
 		newSources[th.ID] = ref
+		byRef[ref] = th
 	}
 	if len(in.Sources) == 0 {
 		return 0, nil
@@ -204,7 +226,7 @@ func (t *Topics) apply(ctx context.Context, userID string, plan topics.Plan, pic
 	if err != nil {
 		return 0, err
 	}
-	if ok && topics.LostTooMuch(topic.Body, rewrite) {
+	if ok && topics.LostTooMuch(topics.StripHistory(topic.Body), rewrite) {
 		t.Log.WarnContext(ctx, "topic rewrite dropped too much text, skipped", "topic_id", topic.ID,
 			"before", len([]rune(topic.Body)), "after", len([]rune(rewrite.Body)))
 		return 0, nil
@@ -220,8 +242,9 @@ func (t *Topics) apply(ctx context.Context, userID string, plan topics.Plan, pic
 			links = append(links, l)
 		}
 	}
-	w := store.TopicWrite{ParentID: parent, Title: in.Title, Summary: rewrite.Summary, Body: rewrite.Body,
-		Embedding: vec, Sources: newSources, LinkTitles: links}
+	newFacts, body := factsAndHistory(rewrite, byRef, facts, current, now.In(loc))
+	w := store.TopicWrite{ParentID: parent, Title: in.Title, Summary: rewrite.Summary, Body: body,
+		Embedding: vec, Sources: newSources, LinkTitles: links, Facts: newFacts}
 	if ok {
 		w.ID, w.Revision = topic.ID, topic.Revision
 	}
@@ -239,6 +262,39 @@ func (t *Topics) apply(ctx context.Context, userID string, plan topics.Plan, pic
 	_, err = store.WriteTopic(ctx, t.DB, userID, store.TopicWrite{ID: topic.ID, Revision: topic.Revision, ParentID: topic.ParentID,
 		Title: topic.Title, Summary: topic.Summary, Body: topic.Body, Embedding: vec, LinkTitles: topics.WikiLinks(topic.Body)}, now)
 	return 2, err
+}
+
+// factsAndHistory turns the model's new facts into writes and rebuilds the page's «История»
+// from the facts that ended before and the ones these replace now. Dates show in now's zone.
+func factsAndHistory(r topics.Rewrite, byRef map[int]store.TopicThought, all, current []store.TopicFact, now time.Time) ([]store.FactWrite, string) {
+	var writes []store.FactWrite
+	ending := map[string]bool{}
+	for _, f := range r.Facts {
+		th, ok := byRef[f.Ref]
+		if !ok {
+			continue
+		}
+		w := store.FactWrite{Statement: f.Statement, ThoughtID: th.ID, Observed: th.Observed}
+		for _, n := range f.Replaces {
+			id := current[n-1].ID
+			if !ending[id] {
+				ending[id] = true
+				w.Replaces = append(w.Replaces, id)
+			}
+		}
+		writes = append(writes, w)
+	}
+	var past []topics.Past
+	for _, f := range all {
+		end := f.Ended
+		if end.IsZero() && ending[f.ID] {
+			end = now
+		}
+		if !end.IsZero() {
+			past = append(past, topics.Past{Statement: f.Statement, Observed: f.Observed.In(now.Location()), Ending: end.In(now.Location()), Ref: f.Ref})
+		}
+	}
+	return writes, topics.WithHistory(r.Body, past)
 }
 
 // writeSplit moves a subtopic onto its own child page, with citations renumbered from 1.
