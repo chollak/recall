@@ -13,7 +13,7 @@ x-app: &app
     # Background jobs the Go backend runs. The bot reads it too: with items here it leaves
     # new records to Go instead of queueing them. Rolling back to Node = reverting the PR
     # that removed the worker service.
-    GO_JOBS: ${GO_JOBS-reminders,brief,digest,profile,contacts,index,items,thoughts,topics}
+    GO_JOBS: ${GO_JOBS-reminders,brief,digest,profile,contacts,index,items,people,thoughts,topics}
     # The Go backend serves the Telegram webhook (BOT_WEBHOOK_URL) on RECALL_HTTP_ADDR.
     # Rolling back to the Node bot = reverting the PR that removed the bot service.
     GO_BOT: "true"
