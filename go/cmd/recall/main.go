@@ -18,6 +18,7 @@ import (
 
 	"github.com/chollak/recall/go/internal/ai"
 	"github.com/chollak/recall/go/internal/bot"
+	"github.com/chollak/recall/go/internal/chat"
 	"github.com/chollak/recall/go/internal/config"
 	"github.com/chollak/recall/go/internal/contacts"
 	"github.com/chollak/recall/go/internal/extract"
@@ -105,7 +106,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		h := &bot.Handler{DB: db, API: tg, Log: log}
+		h := &bot.Handler{DB: db, API: tg, Log: log, Ask: asker(db, provider)}
 		mux.Handle("POST "+path, bot.Webhook(h, cfg.WebhookSecret))
 		// Registering again is harmless; it moves the webhook here if the Node bot had it.
 		if err := tg.SetWebhook(ctx, cfg.BotWebhookURL, cfg.WebhookSecret, bot.AllowedUpdates); err != nil {
@@ -210,6 +211,24 @@ func routes(db *pgxpool.Pool, log *slog.Logger) *http.ServeMux {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	})
 	return mux
+}
+
+// asker answers /ask in the bot, under the same hourly cap as the web.
+func asker(db *pgxpool.Pool, p ai.Provider) bot.Asker {
+	return func(ctx context.Context, userID, question string) (string, error) {
+		wait, err := chat.RetryAfter(ctx, db, userID, time.Now())
+		if err != nil {
+			return "", err
+		}
+		if wait > 0 {
+			return chat.LimitMessage(wait), nil
+		}
+		a, err := chat.Ask(ctx, db, p, userID, question)
+		if err != nil {
+			return "", err
+		}
+		return chat.Format(a), nil
+	}
 }
 
 // webhookPath is the path part of the webhook URL, where Telegram POSTs updates.
