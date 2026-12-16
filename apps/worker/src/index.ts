@@ -95,17 +95,18 @@ const contactsBox = secret ? createSecretBox(secret) : null;
 const boss = await startQueue(env.DATABASE_URL);
 boss.on("error", (err) => logger.error({ err }, "queue error"));
 
+/** Jobs the Go backend runs now; this worker leaves them alone (GO_JOBS). */
+const handedToGo = goJobs(env.GO_JOBS);
+if (handedToGo.size > 0) logger.info({ jobs: [...handedToGo] }, "jobs handed to the Go backend");
+
 // Thoughts are their own job: a failed extraction must not redo the whole record.
 const processDeps = {
   ...deps,
   onReady: async (item: { id: string; userId: string }) => {
+    if (handedToGo.has("thoughts")) return;
     await enqueueExtractThoughts(boss, { itemId: item.id, userId: item.userId });
   },
 };
-
-/** Jobs the Go backend runs now; this worker leaves them alone (GO_JOBS). */
-const handedToGo = goJobs(env.GO_JOBS);
-if (handedToGo.size > 0) logger.info({ jobs: [...handedToGo] }, "jobs handed to the Go backend");
 
 await boss.work<ProcessItemJob>(PROCESS_ITEM_QUEUE, { batchSize: 1 }, async ([job]) => {
   // The Go backend polls new records itself; the job is acknowledged and dropped here.
@@ -117,7 +118,8 @@ await boss.work<ProcessItemJob>(PROCESS_ITEM_QUEUE, { batchSize: 1 }, async ([jo
 });
 
 await boss.work<ExtractThoughtsJob>(EXTRACT_THOUGHTS_QUEUE, { batchSize: 1 }, async ([job]) => {
-  if (!job) return;
+  // The Go backend finds records without thoughts itself; topic pages follow via the sweep.
+  if (!job || handedToGo.has("thoughts")) return;
   const data = extractThoughtsJob.parse(job.data);
   await runWithContext({ requestId: `job-${job.id}` }, () =>
     withSpan("extract_thoughts", { item_id: data.itemId }, () => extractItemThoughts(deps, data)),
@@ -191,8 +193,9 @@ async function runSweep() {
     if (profiles) logger.info({ count: profiles }, "owner profiles rewritten");
   }
   // New records get thoughts here too: within a minute of being ready, and old ones as backfill.
-  for (const item of await listItemsWithoutThoughts(database.db, 10))
-    await enqueueExtractThoughts(boss, { itemId: item.id, userId: item.userId });
+  if (!handedToGo.has("thoughts"))
+    for (const item of await listItemsWithoutThoughts(database.db, 10))
+      await enqueueExtractThoughts(boss, { itemId: item.id, userId: item.userId });
   // Topic pages: records whose job was lost, and the backlog from before pages existed.
   for (const item of await listItemsWithoutTopics(database.db, 5))
     await enqueueUpdateTopics(boss, { itemId: item.id, userId: item.userId });
