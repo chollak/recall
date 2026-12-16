@@ -386,11 +386,17 @@ export const briefs = pgTable(
  * date by AI as new thoughts arrive. Pages form a tree (an overview with subpages).
  * Citations in `body` are `[n]`, where n is `topic_sources.ref` of this page.
  */
+/** What a page is about: a subject, a person from the people graph, or a project with an outcome. */
+export const topicKindEnum = pgEnum("topic_kind", ["topic", "person", "project"]);
+
 export const topics = pgTable(
   "topics",
   {
     id: id(),
     userId: userRef(),
+    kind: topicKindEnum("kind").notNull().default("topic"),
+    /** The person card a `person` page is about. */
+    personId: uuid("person_id").references(() => people.id, { onDelete: "set null" }),
     parentId: uuid("parent_id").references((): AnyPgColumn => topics.id, {
       onDelete: "set null",
     }),
@@ -410,7 +416,59 @@ export const topics = pgTable(
     uniqueIndex("topics_user_title_uq").on(t.userId, sql`lower(${t.title})`),
     index("topics_user_parent_idx").on(t.userId, t.parentId),
     index("topics_embedding_hnsw").using("hnsw", t.embedding.op("vector_cosine_ops")),
+    uniqueIndex("topics_user_person_uq")
+      .on(t.userId, t.personId)
+      .where(sql`${t.personId} is not null`),
   ],
+);
+
+/**
+ * One dated statement on a page, with where it came from. Facts are only added; when a newer
+ * fact replaces one (changed job, renamed project) the old one gets `supersededAt` and moves
+ * to the page's history instead of being deleted.
+ */
+export const topicFacts = pgTable(
+  "topic_facts",
+  {
+    id: id(),
+    userId: userRef(),
+    topicId: uuid("topic_id")
+      .notNull()
+      .references(() => topics.id, { onDelete: "cascade" }),
+    statement: text("statement").notNull(),
+    /** When the fact was true or learned: the source record's date, not the write time. */
+    observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+    thoughtId: uuid("thought_id").references(() => thoughts.id, { onDelete: "set null" }),
+    itemId: uuid("item_id").references(() => items.id, { onDelete: "set null" }),
+    supersededAt: timestamp("superseded_at", { withTimezone: true }),
+    supersededBy: uuid("superseded_by").references((): AnyPgColumn => topicFacts.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("topic_facts_topic_idx").on(t.topicId, t.supersededAt, t.observedAt.desc()),
+    index("topic_facts_user_idx").on(t.userId, t.createdAt),
+  ],
+);
+
+/** The text of a page before each rewrite, so an automatic change can be undone. */
+export const topicRevisions = pgTable(
+  "topic_revisions",
+  {
+    id: id(),
+    userId: userRef(),
+    topicId: uuid("topic_id")
+      .notNull()
+      .references(() => topics.id, { onDelete: "cascade" }),
+    /** The page's `revision` this text had. */
+    revision: integer("revision").notNull(),
+    title: text("title").notNull(),
+    summary: text("summary").notNull(),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("topic_revisions_topic_rev_uq").on(t.topicId, t.revision)],
 );
 
 /** The thoughts a topic page is built from; `ref` is the citation number on that page. */
