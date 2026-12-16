@@ -47,6 +47,8 @@ type Provider interface {
 	GenerateObject(ctx context.Context, req ObjectRequest, out any) error
 	// Embed returns one vector per text, in input order.
 	Embed(ctx context.Context, call Call, texts []string) ([][]float32, error)
+	// Transcribe turns a voice message into text.
+	Transcribe(ctx context.Context, call Call, audio Audio) (string, error)
 }
 
 // ErrRefused is returned when the model refuses or a content filter stops the answer.
