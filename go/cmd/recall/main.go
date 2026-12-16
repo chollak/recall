@@ -1,6 +1,6 @@
 // Command recall is the Go backend of Recall: one program that will run the bot, the
-// background jobs and the API. For now (wave G0) it only serves /healthz; jobs move in one
-// by one in later waves, each behind its own flag.
+// background jobs and the API. It serves /healthz and runs the background jobs named in
+// GO_JOBS (the Node worker skips the same names); the rest moves over wave by wave.
 package main
 
 import (
@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"github.com/chollak/recall/go/internal/config"
+	"github.com/chollak/recall/go/internal/jobs"
 	"github.com/chollak/recall/go/internal/logx"
 	"github.com/chollak/recall/go/internal/store"
+	"github.com/chollak/recall/go/internal/telegram"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -37,11 +39,20 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	enabled, err := jobs.ParseEnabled(cfg.GoJobs)
+	if err != nil {
+		return err
+	}
 	db, err := store.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
+
+	if list := buildJobs(enabled, db, telegram.New(cfg.TelegramToken), log); len(list) > 0 {
+		log.Info("jobs enabled", "jobs", cfg.GoJobs)
+		go jobs.Loop(ctx, log, time.Minute, list)
+	}
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
@@ -63,6 +74,17 @@ func run() error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// buildJobs returns the enabled jobs wired to their dependencies.
+func buildJobs(enabled map[string]bool, db *pgxpool.Pool, tg jobs.Sender, log *slog.Logger) []jobs.Job {
+	var list []jobs.Job
+	if enabled["reminders"] {
+		list = append(list, jobs.Job{Name: "reminders", Run: func(ctx context.Context, now time.Time) (int, error) {
+			return jobs.DeliverReminders(ctx, db, tg, log, now)
+		}})
+	}
+	return list
 }
 
 // routes is the HTTP surface: health now, the bot webhook and API later.

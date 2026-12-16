@@ -21,7 +21,22 @@ export const envSchema = z.object({
    * derived from TELEGRAM_WEBHOOK_SECRET. Changing it means reconnecting contacts.
    */
   CREDENTIALS_KEY: z.string().min(16).optional(),
+  /**
+   * Background jobs the Go backend runs instead of the Node worker, comma-separated
+   * (e.g. "reminders"). The Node worker skips them; Go runs the same list.
+   */
+  GO_JOBS: z.string().optional(),
 });
+
+/** The job names in GO_JOBS, trimmed, without empties. */
+export function goJobs(value: string | undefined): ReadonlySet<string> {
+  return new Set(
+    (value ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+}
 
 /** The secret stored credentials are encrypted with. */
 export function credentialsSecret(env: {

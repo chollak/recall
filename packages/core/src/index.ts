@@ -1,1 +1,8 @@
-export { credentialsSecret, type Env, EnvError, envSchema, parseEnv } from "./env";
+export {
+  credentialsSecret,
+  type Env,
+  EnvError,
+  envSchema,
+  goJobs,
+  parseEnv,
+} from "./env";
