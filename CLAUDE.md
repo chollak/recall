@@ -15,6 +15,7 @@ a graph of people. Product spec (Russian): https://claude.ai/artifact/JAUQBHr9Wk
 | `packages/ai`            | AI provider interface (OpenAI text, embeddings, speech-to-text) + fake   |
 | `packages/core`          | Business logic with no transport: env, parsing, search, people graph     |
 | `packages/observability` | pino logger, OpenTelemetry, Better Stack                                 |
+| `go`                     | Go backend taking over bot, worker and API wave by wave (`go/README.md`) |
 
 Apps depend on packages; packages never import apps. `core` may import `db`, `ai`, `observability`.
 
@@ -23,6 +24,7 @@ Apps depend on packages; packages never import apps. `core` may import `db`, `ai
 - `pnpm install`, then `pnpm db:up` (Postgres 17 + pgvector in Docker), then `pnpm dev`.
 - Before every commit: `pnpm lint && pnpm typecheck && pnpm test`. CI runs the same plus `pnpm build`.
 - `pnpm format` fixes formatting and import order.
+- Go (from `go/`): `gofmt -w . && go vet ./... && go test ./...`; DB tests need `TEST_DATABASE_URL`.
 
 ## Rules
 

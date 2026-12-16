@@ -1,0 +1,42 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+func env(m map[string]string) func(string) string {
+	return func(k string) string { return m[k] }
+}
+
+func TestLoadDefaults(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"DATABASE_URL": "postgres://u:p@localhost:5432/recall"}))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.HTTPAddr != ":8080" || cfg.LogLevel != "info" || cfg.Production {
+		t.Fatalf("unexpected defaults: %+v", cfg)
+	}
+}
+
+func TestLoadReportsEveryProblem(t *testing.T) {
+	_, err := Load(env(map[string]string{
+		"DATABASE_URL": "mysql://x",
+		"LOG_LEVEL":    "loud",
+		"NODE_ENV":     "production",
+	}))
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	for _, want := range []string{"postgres://", "LOG_LEVEL", "OPENAI_API_KEY"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not mention %s", err, want)
+		}
+	}
+}
+
+func TestLoadRequiresDatabase(t *testing.T) {
+	if _, err := Load(env(nil)); err == nil || !strings.Contains(err.Error(), "DATABASE_URL is required") {
+		t.Fatalf("expected missing DATABASE_URL, got %v", err)
+	}
+}

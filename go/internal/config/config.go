@@ -1,0 +1,60 @@
+// Package config reads and validates the environment once at startup.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+)
+
+// Config is everything the Go backend reads from the environment.
+type Config struct {
+	// DatabaseURL is the Postgres connection string shared with the web app.
+	DatabaseURL string
+	// OpenAIKey is empty in tests and local runs without AI; AI work is then skipped.
+	OpenAIKey string
+	// HTTPAddr is where the health and API server listens.
+	HTTPAddr string
+	// LogLevel is debug, info, warn or error.
+	LogLevel string
+	// Production turns on production-only behaviour (log shipping, webhooks).
+	Production bool
+}
+
+// Load builds a Config from getenv (os.Getenv in main, a map in tests) and reports every
+// problem at once, so a broken deploy shows all missing variables in one log line.
+func Load(getenv func(string) string) (Config, error) {
+	cfg := Config{
+		DatabaseURL: strings.TrimSpace(getenv("DATABASE_URL")),
+		OpenAIKey:   strings.TrimSpace(getenv("OPENAI_API_KEY")),
+		HTTPAddr:    orDefault(getenv("RECALL_HTTP_ADDR"), ":8080"),
+		LogLevel:    strings.ToLower(orDefault(getenv("LOG_LEVEL"), "info")),
+		Production:  getenv("NODE_ENV") == "production" || getenv("RECALL_ENV") == "production",
+	}
+	var problems []error
+	if cfg.DatabaseURL == "" {
+		problems = append(problems, errors.New("DATABASE_URL is required"))
+	} else if u, err := url.Parse(cfg.DatabaseURL); err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		problems = append(problems, errors.New("DATABASE_URL must be a postgres:// URL"))
+	}
+	switch cfg.LogLevel {
+	case "debug", "info", "warn", "error":
+	default:
+		problems = append(problems, fmt.Errorf("LOG_LEVEL %q is not one of debug, info, warn, error", cfg.LogLevel))
+	}
+	if cfg.Production && cfg.OpenAIKey == "" {
+		problems = append(problems, errors.New("OPENAI_API_KEY is required in production"))
+	}
+	if len(problems) > 0 {
+		return Config{}, fmt.Errorf("invalid environment: %w", errors.Join(problems...))
+	}
+	return cfg, nil
+}
+
+func orDefault(v, fallback string) string {
+	if v = strings.TrimSpace(v); v != "" {
+		return v
+	}
+	return fallback
+}
