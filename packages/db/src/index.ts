@@ -6,6 +6,7 @@ export * from "./repositories/contacts";
 export * from "./repositories/curation";
 export * from "./repositories/digests";
 export * from "./repositories/embeddings";
+export * from "./repositories/facts";
 export * from "./repositories/import";
 export * from "./repositories/items";
 export * from "./repositories/mentions";

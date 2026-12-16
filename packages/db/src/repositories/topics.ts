@@ -12,7 +12,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { Database } from "../client";
-import { items, thoughts, topicLinks, topicSources, topics } from "../schema";
+import { items, thoughts, topicLinks, topicRevisions, topicSources, topics } from "../schema";
 
 export type Topic = typeof topics.$inferSelect;
 
@@ -183,11 +183,15 @@ export interface TopicWrite {
   sources: { thoughtId: string; ref: number }[];
   /** Titles of other pages the text links to with `[[ ]]`; unknown titles are ignored. */
   linkTitles: string[];
+  /** Set on creation only; a rewrite keeps the page's kind and person. */
+  kind?: Topic["kind"] | undefined;
+  personId?: string | null | undefined;
 }
 
 /**
  * Creates or rewrites one page with its new citations and `[[ ]]` links, in one transaction.
  * A rewrite based on an outdated revision throws TopicConflictError and changes nothing.
+ * The text before a rewrite is kept in `topic_revisions`, so the change can be undone.
  */
 export async function writeTopic(db: Database, userId: string, input: TopicWrite): Promise<Topic> {
   return db.transaction(async (tx) => {
@@ -202,6 +206,29 @@ export async function writeTopic(db: Database, userId: string, input: TopicWrite
     };
     let topic: Topic | undefined;
     if (input.id) {
+      const [before] = await tx
+        .select()
+        .from(topics)
+        .where(
+          and(
+            eq(topics.id, input.id),
+            eq(topics.userId, userId),
+            eq(topics.revision, input.revision ?? -1),
+          ),
+        )
+        .for("update");
+      if (!before) throw new TopicConflictError(input.id);
+      await tx
+        .insert(topicRevisions)
+        .values({
+          userId,
+          topicId: before.id,
+          revision: before.revision,
+          title: before.title,
+          summary: before.summary,
+          body: before.body,
+        })
+        .onConflictDoNothing();
       [topic] = await tx
         .update(topics)
         .set({ ...values, revision: sql`${topics.revision} + 1`, updatedAt: now })
@@ -217,7 +244,12 @@ export async function writeTopic(db: Database, userId: string, input: TopicWrite
     } else {
       [topic] = await tx
         .insert(topics)
-        .values({ ...values, userId })
+        .values({
+          ...values,
+          userId,
+          kind: input.kind ?? "topic",
+          personId: input.personId ?? null,
+        })
         .returning();
       if (!topic) throw new Error("topic insert returned no row");
     }
