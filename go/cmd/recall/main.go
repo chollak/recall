@@ -10,12 +10,14 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
 	"github.com/chollak/recall/go/internal/ai"
+	"github.com/chollak/recall/go/internal/bot"
 	"github.com/chollak/recall/go/internal/config"
 	"github.com/chollak/recall/go/internal/contacts"
 	"github.com/chollak/recall/go/internal/extract"
@@ -82,8 +84,8 @@ func run() error {
 			return fmt.Errorf("credentials key: %w", err)
 		}
 	}
-	bot := telegram.New(cfg.TelegramToken)
-	list := buildJobs(enabled, db, provider, bot, box, log)
+	tg := telegram.New(cfg.TelegramToken)
+	list := buildJobs(enabled, db, provider, tg, box, log)
 	if cfg.HeartbeatURL != "" {
 		list = append(list, jobs.Heartbeat(cfg.HeartbeatURL, nil))
 	}
@@ -93,13 +95,27 @@ func run() error {
 	}
 	// New records are picked up within seconds: people wait for the bot's "saved" reply,
 	// and the thoughts offer should follow it while the record is still on their mind.
-	if list := fastJobs(enabled, db, provider, bot, log); len(list) > 0 {
+	if list := fastJobs(enabled, db, provider, tg, log); len(list) > 0 {
 		go jobs.Loop(ctx, log, 5*time.Second, list)
 	}
 
+	mux := routes(db, log)
+	if cfg.GoBot {
+		path, err := webhookPath(cfg.BotWebhookURL)
+		if err != nil {
+			return err
+		}
+		h := &bot.Handler{DB: db, API: tg, Log: log}
+		mux.Handle("POST "+path, bot.Webhook(h, cfg.WebhookSecret))
+		// Registering again is harmless; it moves the webhook here if the Node bot had it.
+		if err := tg.SetWebhook(ctx, cfg.BotWebhookURL, cfg.WebhookSecret, bot.AllowedUpdates); err != nil {
+			return fmt.Errorf("set webhook: %w", err)
+		}
+		log.Info("bot webhook listening", "path", path)
+	}
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           routes(db, log),
+		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errs := make(chan error, 1)
@@ -162,16 +178,16 @@ func buildJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, tg jobs
 }
 
 // fastJobs run every few seconds: record processing, thoughts and topic pages.
-func fastJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, bot *telegram.Client, log *slog.Logger) []jobs.Job {
+func fastJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, tg *telegram.Client, log *slog.Logger) []jobs.Job {
 	var list []jobs.Job
 	if enabled["items"] {
-		deps := jobs.ItemDeps{DB: db, AI: p, Pages: extract.NewFetcher(false), Bot: bot, Log: log}
+		deps := jobs.ItemDeps{DB: db, AI: p, Pages: extract.NewFetcher(false), Bot: tg, Log: log}
 		list = append(list, jobs.Job{Name: "items", Run: func(ctx context.Context, now time.Time) (int, error) {
 			return jobs.ProcessItems(ctx, deps, now)
 		}})
 	}
 	if enabled["thoughts"] {
-		list = append(list, jobs.Job{Name: "thoughts", Run: (&jobs.Thoughts{DB: db, AI: p, Bot: bot, Log: log}).Run})
+		list = append(list, jobs.Job{Name: "thoughts", Run: (&jobs.Thoughts{DB: db, AI: p, Bot: tg, Log: log}).Run})
 	}
 	if enabled["topics"] {
 		list = append(list, jobs.Job{Name: "topics", Run: (&jobs.Topics{DB: db, AI: p, Log: log}).Run})
@@ -180,7 +196,7 @@ func fastJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, bot *tel
 }
 
 // routes is the HTTP surface: health now, the bot webhook and API later.
-func routes(db *pgxpool.Pool, log *slog.Logger) http.Handler {
+func routes(db *pgxpool.Pool, log *slog.Logger) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -194,4 +210,13 @@ func routes(db *pgxpool.Pool, log *slog.Logger) http.Handler {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	})
 	return mux
+}
+
+// webhookPath is the path part of the webhook URL, where Telegram POSTs updates.
+func webhookPath(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("BOT_WEBHOOK_URL: %w", err)
+	}
+	return u.Path, nil
 }
