@@ -19,7 +19,7 @@ func TestContextFieldsLandOnEveryLine(t *testing.T) {
 	if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &line); err != nil {
 		t.Fatalf("one JSON line expected, got %q: %v", buf.String(), err)
 	}
-	for k, want := range map[string]any{"request_id": "r1", "user_id": "u1", "item_id": "i1", "service": "test", "msg": "hello"} {
+	for k, want := range map[string]any{"request_id": "r1", "user_id": "u1", "item_id": "i1", "service": "test", "message": "hello"} {
 		if line[k] != want {
 			t.Errorf("%s = %v, want %v", k, line[k], want)
 		}
