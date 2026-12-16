@@ -169,6 +169,10 @@ func (h *Handler) message(ctx context.Context, m *Message) error {
 			return err
 		}
 	}
+	// A question in plain words is answered from the base, not saved.
+	if h.Ask != nil && replyTo == 0 && IsQuestion(m) {
+		return h.answer(ctx, userID, chat, m.MessageID, m.Text)
+	}
 	c, ok := Classify(m)
 	if !ok {
 		_, err := h.API.Reply(ctx, chat, 0, textUnsupported)
@@ -275,15 +279,23 @@ func (h *Handler) command(ctx context.Context, userID string, m *Message, name, 
 			_, err := h.API.Reply(ctx, chat, 0, textAskUnavailable)
 			return true, err
 		}
-		_ = h.API.Typing(ctx, chat)
-		answer, err := h.Ask(ctx, userID, cutRunes(arg, 500))
-		if err != nil {
-			return true, err
-		}
-		_, err = h.API.Reply(ctx, chat, 0, answer)
-		return true, err
+		return true, h.answer(ctx, userID, chat, 0, arg)
 	}
 	return false, nil
+}
+
+// answer replies to a question from the base.
+func (h *Handler) answer(ctx context.Context, userID string, chat, replyTo int64, q string) error {
+	_ = h.API.Typing(ctx, chat)
+	answer, err := h.Ask(ctx, userID, cutRunes(strings.TrimSpace(q), 500))
+	if err != nil {
+		h.Log.ErrorContext(ctx, "question failed", "err", err)
+		_, err = h.API.Reply(ctx, chat, replyTo, textAskFailed)
+		return err
+	}
+	h.Log.InfoContext(ctx, "question answered", "chars", len([]rune(q)))
+	_, err = h.API.Reply(ctx, chat, replyTo, answer)
+	return err
 }
 
 // edited: editing a saved text message in Telegram replaces the record's text.

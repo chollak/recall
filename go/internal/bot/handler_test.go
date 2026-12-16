@@ -165,6 +165,17 @@ func TestCommandsAndButtons(t *testing.T) {
 	if api.last() != "ответ на что я знаю?" {
 		t.Errorf("ask: %q", api.last())
 	}
+	// A question in plain words is answered in reply and not saved; a note is still saved.
+	q := dm("Кто знает PHP?")
+	h.Handle(ctx, q)
+	if r := api.replies[len(api.replies)-1]; r.text != "ответ на Кто знает PHP?" || r.replyTo != q.Message.MessageID {
+		t.Errorf("question: %+v", r)
+	}
+	var saved int
+	_ = db.QueryRow(ctx, `select count(*) from items where telegram_message_id = $1`, q.Message.MessageID).Scan(&saved)
+	if saved != 0 {
+		t.Error("a question must not be saved")
+	}
 	_, _ = db.Exec(ctx, `insert into login_requests (code, expires_at) values ('bot-login', $1)
 		on conflict (code) do update set status = 'pending', expires_at = excluded.expires_at`, now.Add(time.Minute))
 	h.Handle(ctx, dm("/start login_bot-login"))
