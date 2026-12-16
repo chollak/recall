@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/chollak/recall/go/internal/ai"
@@ -36,18 +35,12 @@ type Thoughts struct {
 	Bot Sender // nil: thoughts wait on the web page
 	Log *slog.Logger
 
-	mu       sync.Mutex
-	failures map[string]failure
-}
-
-type failure struct {
-	count int
-	at    time.Time
+	retries retryBook
 }
 
 // Run handles up to thoughtsPerRun records without thoughts, oldest first.
 func (t *Thoughts) Run(ctx context.Context, now time.Time) (int, error) {
-	refs, err := store.ListItemsWithoutThoughts(ctx, t.DB, t.waiting(now), thoughtsPerRun)
+	refs, err := store.ListItemsWithoutThoughts(ctx, t.DB, t.retries.waiting(now, thoughtRetryAfter), thoughtsPerRun)
 	if err != nil {
 		return 0, err
 	}
@@ -56,7 +49,7 @@ func (t *Thoughts) Run(ctx context.Context, now time.Time) (int, error) {
 		ictx := logx.With(ctx, logx.Fields{UserID: ref.UserID, ItemID: ref.ID})
 		n, err := t.extract(ictx, ref, now)
 		if err != nil {
-			if t.fail(ref.ID, now) {
+			if t.retries.fail(ref.ID, now, thoughtAttempts) {
 				t.Log.ErrorContext(ictx, "thoughts not extracted; giving up", "err", err)
 				if _, err := store.SaveItemThoughts(ictx, t.DB, ref.UserID, ref.ID, nil, nil); err != nil {
 					return done, err
@@ -66,47 +59,10 @@ func (t *Thoughts) Run(ctx context.Context, now time.Time) (int, error) {
 			}
 			continue
 		}
-		t.forget(ref.ID)
+		t.retries.forget(ref.ID)
 		done += n
 	}
 	return done, nil
-}
-
-// waiting lists records that failed less than thoughtRetryAfter ago.
-func (t *Thoughts) waiting(now time.Time) []string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	var ids []string
-	for id, f := range t.failures {
-		if now.Sub(f.at) < thoughtRetryAfter {
-			ids = append(ids, id)
-		}
-	}
-	return ids
-}
-
-// fail counts a failure and reports whether the record has had its last attempt.
-func (t *Thoughts) fail(id string, now time.Time) bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.failures == nil {
-		t.failures = map[string]failure{}
-	}
-	f := t.failures[id]
-	f.count++
-	f.at = now
-	if f.count >= thoughtAttempts {
-		delete(t.failures, id)
-		return true
-	}
-	t.failures[id] = f
-	return false
-}
-
-func (t *Thoughts) forget(id string) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	delete(t.failures, id)
 }
 
 func (t *Thoughts) extract(ctx context.Context, ref store.ItemRef, now time.Time) (int, error) {
