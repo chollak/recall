@@ -9,8 +9,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/chollak/recall/go/internal/store"
 )
 
 func TestCostUSD(t *testing.T) {
@@ -49,8 +47,8 @@ func server(t *testing.T, handle func(path string, body map[string]any) (int, st
 		_, _ = w.Write([]byte(reply))
 	}))
 	t.Cleanup(srv.Close)
-	var recorded []store.AICall
-	o := NewOpenAI("k", func(_ context.Context, c store.AICall) error {
+	var recorded []Usage
+	o := NewOpenAI("k", func(_ context.Context, c Usage) error {
 		recorded = append(recorded, c)
 		return nil
 	}, nil)

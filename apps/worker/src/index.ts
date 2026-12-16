@@ -177,8 +177,10 @@ async function runSweep() {
     });
     if (contacts) logger.info({ count: contacts }, "address books synced");
   }
-  const briefs = await sendMorningBriefs(deps);
-  if (briefs) logger.info({ count: briefs }, "morning briefs sent");
+  if (!handedToGo.has("brief")) {
+    const briefs = await sendMorningBriefs(deps);
+    if (briefs) logger.info({ count: briefs }, "morning briefs sent");
+  }
   const profiles = await refreshProfiles(deps);
   if (profiles) logger.info({ count: profiles }, "owner profiles rewritten");
   // New records get thoughts here too: within a minute of being ready, and old ones as backfill.
