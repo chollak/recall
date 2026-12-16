@@ -23,6 +23,8 @@ type Fake struct {
 	mu      sync.Mutex
 	answers map[string]any
 	Calls   []FakeCall
+	// Transcript is what Transcribe returns; empty means "fake transcript".
+	Transcript string
 }
 
 // NewFake returns an empty Fake.
@@ -84,3 +86,14 @@ var (
 	_ Provider = (*Fake)(nil)
 	_ Provider = (*OpenAI)(nil)
 )
+
+// Transcribe returns f.Transcript.
+func (f *Fake) Transcribe(_ context.Context, call Call, audio Audio) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Calls = append(f.Calls, FakeCall{"transcribe", call.Purpose, call.UserID, audio.Filename})
+	if f.Transcript == "" {
+		return "fake transcript", nil
+	}
+	return f.Transcript, nil
+}
