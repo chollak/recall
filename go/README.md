@@ -14,7 +14,7 @@ app stays. Both share one Postgres; the schema and migrations stay in `packages/
 
 ## Commands
 
-- `go vet ./... && go test ./...` (from `go/`). Database tests run when `TEST_DATABASE_URL`
+- `go vet ./... && go test -p 1 ./...` (from `go/`; `-p 1` because packages share the test database). Database tests run when `TEST_DATABASE_URL`
   points to a migrated database (`pnpm db:up && pnpm db:migrate`), and are skipped otherwise.
 - `go run ./cmd/recall` needs `DATABASE_URL`; it serves `GET /healthz` on `RECALL_HTTP_ADDR` (`:8080`).
 - `docker build -t recall-go go/`

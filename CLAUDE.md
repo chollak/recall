@@ -24,7 +24,7 @@ Apps depend on packages; packages never import apps. `core` may import `db`, `ai
 - `pnpm install`, then `pnpm db:up` (Postgres 17 + pgvector in Docker), then `pnpm dev`.
 - Before every commit: `pnpm lint && pnpm typecheck && pnpm test`. CI runs the same plus `pnpm build`.
 - `pnpm format` fixes formatting and import order.
-- Go (from `go/`): `gofmt -w . && go vet ./... && go test ./...`; DB tests need `TEST_DATABASE_URL`.
+- Go (from `go/`): `gofmt -w . && go vet ./... && go test -p 1 ./...`; DB tests need `TEST_DATABASE_URL` and share it, hence `-p 1`.
 
 ## Rules
 
