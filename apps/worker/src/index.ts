@@ -202,14 +202,16 @@ async function runSweep() {
     for (const item of await listItemsWithoutTopics(database.db, 5))
       await enqueueUpdateTopics(boss, { itemId: item.id, userId: item.userId });
   // Backfill: items processed before indexing existed, or seeded demo data.
-  for (const item of await listUnindexedItems(database.db, 20)) {
-    await indexItem(deps, {
-      id: item.id,
-      userId: item.userId,
-      title: item.title ?? "",
-      summary: item.summary ?? "",
-      text: item.cleanText ?? item.rawText ?? item.summary ?? "",
-    });
+  if (!handedToGo.has("index")) {
+    for (const item of await listUnindexedItems(database.db, 20)) {
+      await indexItem(deps, {
+        id: item.id,
+        userId: item.userId,
+        title: item.title ?? "",
+        summary: item.summary ?? "",
+        text: item.cleanText ?? item.rawText ?? item.summary ?? "",
+      });
+    }
   }
 }
 
