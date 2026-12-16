@@ -166,8 +166,10 @@ async function runSweep() {
     const reminded = await deliverDueReminders({ ...deps, sendMessage: deps.sendMessage });
     if (reminded) logger.info({ count: reminded }, "reminders sent");
   }
-  const digests = await sendWeeklyDigests(deps);
-  if (digests) logger.info({ count: digests }, "weekly digests sent");
+  if (!handedToGo.has("digest")) {
+    const digests = await sendWeeklyDigests(deps);
+    if (digests) logger.info({ count: digests }, "weekly digests sent");
+  }
   if (contactsBox) {
     const contacts = await syncDueContacts({
       db: database.db,
