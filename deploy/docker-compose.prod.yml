@@ -14,6 +14,10 @@ x-app: &app
     # new records to Go instead of queueing them. Rolling back to Node = reverting the PR
     # that removed the worker service.
     GO_JOBS: ${GO_JOBS-reminders,brief,digest,profile,contacts,index,items,thoughts,topics}
+    # The Go backend serves the Telegram webhook (BOT_WEBHOOK_URL) on RECALL_HTTP_ADDR.
+    # Rolling back to the Node bot = reverting the PR that removed the bot service.
+    GO_BOT: "true"
+    RECALL_HTTP_ADDR: ":8080"
   depends_on:
     postgres:
       condition: service_healthy
@@ -66,17 +70,12 @@ services:
     ports: ["127.0.0.1:${WEB_HOST_PORT:-3100}:3000"]
     mem_limit: 512m
 
-  bot:
-    <<: *app
-    command: ["node", "--enable-source-maps", "apps/bot/dist/index.js"]
-    ports: ["127.0.0.1:${BOT_HOST_PORT:-3101}:3001"]
-    mem_limit: 256m
-
-  # Go backend: runs every background job (GO_JOBS) and takes over bot and API wave by wave
-  # (go/README.md). It replaced the Node worker, which is no longer deployed.
+  # Go backend: the Telegram bot (webhook on 3101, behind Tailscale Funnel 8443) and every
+  # background job (GO_JOBS). It replaced the Node worker and the Node bot.
   recall-go:
     <<: *app
     image: ${RECALL_GO_IMAGE:-ghcr.io/chollak/recall-go:latest}
+    ports: ["127.0.0.1:${BOT_HOST_PORT:-3101}:8080"]
     mem_limit: 64m
 
   # Daily pg_dump into the `backups` volume (14 days). Restore: see deploy/README.md.
