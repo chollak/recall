@@ -106,7 +106,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		h := &bot.Handler{DB: db, API: tg, Log: log, Ask: asker(db, provider)}
+		h := &bot.Handler{DB: db, API: tg, Log: log, Ask: asker(db, provider, log)}
 		mux.Handle("POST "+path, bot.Webhook(h, cfg.WebhookSecret))
 		// Registering again is harmless; it moves the webhook here if the Node bot had it.
 		if err := tg.SetWebhook(ctx, cfg.BotWebhookURL, cfg.WebhookSecret, bot.AllowedUpdates); err != nil {
@@ -213,8 +213,8 @@ func routes(db *pgxpool.Pool, log *slog.Logger) *http.ServeMux {
 	return mux
 }
 
-// asker answers /ask in the bot, under the same hourly cap as the web.
-func asker(db *pgxpool.Pool, p ai.Provider) bot.Asker {
+// asker answers questions in the bot with the agent, under the same hourly caps as the web.
+func asker(db *pgxpool.Pool, p ai.Provider, log *slog.Logger) bot.Asker {
 	return func(ctx context.Context, userID, question string) (string, error) {
 		wait, err := chat.RetryAfter(ctx, db, userID, time.Now())
 		if err != nil {
@@ -223,7 +223,7 @@ func asker(db *pgxpool.Pool, p ai.Provider) bot.Asker {
 		if wait > 0 {
 			return chat.LimitMessage(wait), nil
 		}
-		a, err := chat.Ask(ctx, db, p, userID, question)
+		a, err := chat.AskAgent(ctx, db, p, log, userID, question, time.Now())
 		if err != nil {
 			return "", err
 		}
