@@ -22,6 +22,7 @@ type FakeCall struct {
 type Fake struct {
 	mu      sync.Mutex
 	answers map[string]any
+	steps   map[string][]StepReply
 	Calls   []FakeCall
 	// Transcript is what Transcribe returns; empty means "fake transcript".
 	Transcript string

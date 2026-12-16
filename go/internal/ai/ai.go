@@ -49,6 +49,8 @@ type Provider interface {
 	Embed(ctx context.Context, call Call, texts []string) ([][]float32, error)
 	// Transcribe turns a voice message into text.
 	Transcribe(ctx context.Context, call Call, audio Audio) (string, error)
+	// Step runs one turn of a tool-calling conversation.
+	Step(ctx context.Context, req StepRequest) (StepReply, error)
 }
 
 // ErrRefused is returned when the model refuses or a content filter stops the answer.
