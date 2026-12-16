@@ -73,7 +73,8 @@ say "deploying ${IMAGE##*:} (last good ${good##*:})"
 if up "$IMAGE"; then
   printf '%s\n' "$IMAGE" >"$GOOD_FILE"
   cp "$COMPOSE_FILE" "$GOOD_COMPOSE"
-  docker image prune -f >/dev/null
+  # Untagged leftovers of Recall images only: other projects on this server keep theirs.
+  docker image prune -f --filter "label=org.opencontainers.image.source=https://github.com/chollak/recall" >/dev/null
   prune_old_images "$IMAGE" "$good"
   say "deployed"
   exit 0

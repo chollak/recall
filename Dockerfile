@@ -31,6 +31,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     done
 
 FROM node:22-slim
+LABEL org.opencontainers.image.source=https://github.com/chollak/recall
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 WORKDIR /app
 COPY --from=build /deploy/worker/node_modules ./node_modules
