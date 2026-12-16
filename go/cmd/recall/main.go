@@ -13,12 +13,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/chollak/recall/go/internal/ai"
 	"github.com/chollak/recall/go/internal/config"
 	"github.com/chollak/recall/go/internal/jobs"
 	"github.com/chollak/recall/go/internal/logx"
 	"github.com/chollak/recall/go/internal/store"
 	"github.com/chollak/recall/go/internal/telegram"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	// Users' time zones must resolve in the distroless image, which has no zoneinfo.
+	_ "time/tzdata"
 )
 
 func main() {
@@ -49,7 +53,13 @@ func run() error {
 	}
 	defer db.Close()
 
-	if list := buildJobs(enabled, db, telegram.New(cfg.TelegramToken), log); len(list) > 0 {
+	provider := ai.NewOpenAI(cfg.OpenAIKey,
+		func(ctx context.Context, u ai.Usage) error {
+			return store.RecordAICall(ctx, db, store.AICall(u))
+		},
+		func(err error) { log.Warn("ai call not recorded", "err", err) },
+	)
+	if list := buildJobs(enabled, db, provider, telegram.New(cfg.TelegramToken), log); len(list) > 0 {
 		log.Info("jobs enabled", "jobs", cfg.GoJobs)
 		go jobs.Loop(ctx, log, time.Minute, list)
 	}
@@ -77,8 +87,13 @@ func run() error {
 }
 
 // buildJobs returns the enabled jobs wired to their dependencies.
-func buildJobs(enabled map[string]bool, db *pgxpool.Pool, tg jobs.Sender, log *slog.Logger) []jobs.Job {
+func buildJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, tg jobs.Sender, log *slog.Logger) []jobs.Job {
 	var list []jobs.Job
+	if enabled["brief"] {
+		list = append(list, jobs.Job{Name: "brief", Run: func(ctx context.Context, now time.Time) (int, error) {
+			return jobs.SendMorningBriefs(ctx, db, p, tg, log, now)
+		}})
+	}
 	if enabled["reminders"] {
 		list = append(list, jobs.Job{Name: "reminders", Run: func(ctx context.Context, now time.Time) (int, error) {
 			return jobs.DeliverReminders(ctx, db, tg, log, now)

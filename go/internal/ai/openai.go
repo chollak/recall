@@ -8,12 +8,21 @@ import (
 	"io"
 	"net/http"
 	"time"
-
-	"github.com/chollak/recall/go/internal/store"
 )
 
+// Usage is what one call cost; the recorder stores it in ai_calls.
+type Usage struct {
+	UserID    string
+	Purpose   string
+	Model     string
+	TokensIn  int
+	TokensOut int
+	CostUSD   float64
+	LatencyMs int
+}
+
 // Recorder saves the cost of a call; a failing recorder never fails the call.
-type Recorder func(ctx context.Context, c store.AICall) error
+type Recorder func(ctx context.Context, u Usage) error
 
 // OpenAI calls the Responses and Embeddings APIs over plain HTTP.
 type OpenAI struct {
@@ -176,7 +185,7 @@ func (o *OpenAI) record(ctx context.Context, call Call, model string, in, out in
 	if o.Record == nil {
 		return
 	}
-	err := o.Record(ctx, store.AICall{
+	err := o.Record(ctx, Usage{
 		UserID: call.UserID, Purpose: call.Purpose, Model: model,
 		TokensIn: in, TokensOut: out, CostUSD: CostUSD(model, in, out),
 		LatencyMs: int(time.Since(started).Milliseconds()),
