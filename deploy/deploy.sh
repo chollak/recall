@@ -44,9 +44,23 @@ services_stay_up() {
   done
 }
 
+# A host port can move between services (3101: Node bot -> recall-go, and back on a rollback).
+# If compose starts the new owner before the old one lets go, the bind fails. Then stop every
+# app container (Postgres keeps running) and start again, which frees the port first.
+start_stack() {
+  compose "$1" up -d --remove-orphans >/dev/null 2>&1 && return 0
+  say "up failed; stopping the app containers and starting again"
+  local id
+  for id in $(docker ps -q --filter label=com.docker.compose.project=recall); do
+    [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$id")" = postgres ] ||
+      docker stop "$id" >/dev/null
+  done
+  compose "$1" up -d --remove-orphans >/dev/null 2>&1
+}
+
 up() {
   compose "$1" pull --quiet &&
-    compose "$1" up -d --remove-orphans >/dev/null 2>&1 &&
+    start_stack "$1" &&
     healthy && services_stay_up "$1"
 }
 
