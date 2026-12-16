@@ -151,7 +151,7 @@ func buildJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, tg jobs
 	return list
 }
 
-// fastJobs run every few seconds: record processing and thought extraction.
+// fastJobs run every few seconds: record processing, thoughts and topic pages.
 func fastJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, bot *telegram.Client, log *slog.Logger) []jobs.Job {
 	var list []jobs.Job
 	if enabled["items"] {
@@ -162,6 +162,9 @@ func fastJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, bot *tel
 	}
 	if enabled["thoughts"] {
 		list = append(list, jobs.Job{Name: "thoughts", Run: (&jobs.Thoughts{DB: db, AI: p, Bot: bot, Log: log}).Run})
+	}
+	if enabled["topics"] {
+		list = append(list, jobs.Job{Name: "topics", Run: (&jobs.Topics{DB: db, AI: p, Log: log}).Run})
 	}
 	return list
 }
