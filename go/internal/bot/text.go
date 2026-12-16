@@ -1,0 +1,70 @@
+package bot
+
+import "fmt"
+
+// Texts the bot sends; the same wording as apps/bot/src/bot.ts.
+const (
+	textWelcome         = "Привет! Я Recall, ваш второй мозг.\n\nПрисылайте статьи, видео, заметки, голосовые и посты. Из каждого я вытащу 1–3 главные мысли, а вы одним нажатием решите: «Беру» или «Мимо». Можно ответить своим мнением, текстом или голосом.\n\nЯ сам свяжу новые мысли со старыми, а по утрам буду возвращать то, что пора вспомнить.\n\nВеб-версия: войдите через кнопку «Войти через Telegram»."
+	textHelp            = "Пришлите ссылку, текст, голосовое или перешлите пост, и я предложу из него мысли.\n\nПод каждой мыслью: «Беру», «Мимо» или «Моё мнение». Чтобы добавить мнение позже, ответьте на сообщение с мыслью.\n\n/ask вопрос — спросить свою базу, например: /ask что я знаю про онбординг?"
+	textAskUsage        = "Напишите вопрос после команды, например: /ask что я сохранял про поиск?"
+	textAskUnavailable  = "Вопросы к базе пока недоступны."
+	textLoginOK         = "Готово, вы вошли. Вернитесь в браузер, страница откроется сама."
+	textLoginExpired    = "Ссылка для входа устарела. Обновите страницу входа и нажмите кнопку ещё раз."
+	textUnsupported     = "Пока я умею сохранять текст, ссылки, голосовые и посты из каналов."
+	textFailed          = "Не получилось сохранить, попробуйте ещё раз через минуту."
+	textDuplicate       = "Это сообщение уже сохранено."
+	textReminderDone    = "✅ Готово"
+	textReminderHour    = "⏰ Напомню через час"
+	textReminderDay     = "📅 Напомню завтра в это же время"
+	textReminderGone    = "Это напоминание уже закрыто."
+	textThoughtKept     = "✓ Взял"
+	textThoughtSkipped  = "✕ Мимо"
+	textThoughtAskTake  = "💬 Ответьте на это сообщение текстом или голосом, и я запишу ваше мнение."
+	textThoughtWaitTake = "Жду ваше мнение"
+	textThoughtGone     = "Эта мысль уже удалена."
+	textTakeVoice       = "Расшифрую голосовое и добавлю к мысли как ваше мнение."
+)
+
+var savedText = map[string]string{
+	"link":          "Ссылка сохранена. Скоро добавлю краткое содержание и теги.",
+	"note":          "Заметка сохранена.",
+	"voice":         "Голосовое сохранено. Расшифрую и разберу.",
+	"telegram_post": "Пост сохранён.",
+}
+
+func titleOr(title string) string {
+	if title == "" {
+		return "без названия"
+	}
+	return title
+}
+
+func textDuplicateLink(title string) string {
+	return fmt.Sprintf("Эта ссылка уже есть в базе: «%s».", titleOr(title))
+}
+
+func textLinks(saved, known int) string {
+	out := ""
+	if saved > 0 {
+		out = fmt.Sprintf("Сохранил ссылки по отдельности: %d. Скоро добавлю к каждой краткое содержание и теги.", saved)
+	}
+	if known > 0 {
+		if out != "" {
+			out += "\n"
+		}
+		out += fmt.Sprintf("Уже были в базе: %d.", known)
+	}
+	return out
+}
+
+func textAmended(title string) string {
+	return fmt.Sprintf("Дополнил запись «%s». Разберу её заново.", titleOr(title))
+}
+
+func textEdited(title string) string {
+	return fmt.Sprintf("Обновил запись «%s». Разберу её заново.", titleOr(title))
+}
+
+func textTakeSaved(title string) string {
+	return fmt.Sprintf("💬 Записал ваше мнение к мысли «%s».", title)
+}
