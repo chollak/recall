@@ -20,6 +20,10 @@ type Config struct {
 	LogLevel string
 	// Production turns on production-only behaviour (log shipping, webhooks).
 	Production bool
+	// TelegramToken lets jobs message users; required when any job is enabled.
+	TelegramToken string
+	// GoJobs is the raw GO_JOBS list; package jobs validates the names.
+	GoJobs string
 }
 
 // Load builds a Config from getenv (os.Getenv in main, a map in tests) and reports every
@@ -31,6 +35,9 @@ func Load(getenv func(string) string) (Config, error) {
 		HTTPAddr:    orDefault(getenv("RECALL_HTTP_ADDR"), ":8080"),
 		LogLevel:    strings.ToLower(orDefault(getenv("LOG_LEVEL"), "info")),
 		Production:  getenv("NODE_ENV") == "production" || getenv("RECALL_ENV") == "production",
+
+		TelegramToken: strings.TrimSpace(getenv("TELEGRAM_BOT_TOKEN")),
+		GoJobs:        strings.TrimSpace(getenv("GO_JOBS")),
 	}
 	var problems []error
 	if cfg.DatabaseURL == "" {
@@ -45,6 +52,9 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if cfg.Production && cfg.OpenAIKey == "" {
 		problems = append(problems, errors.New("OPENAI_API_KEY is required in production"))
+	}
+	if cfg.GoJobs != "" && cfg.TelegramToken == "" {
+		problems = append(problems, errors.New("TELEGRAM_BOT_TOKEN is required when GO_JOBS is set"))
 	}
 	if len(problems) > 0 {
 		return Config{}, fmt.Errorf("invalid environment: %w", errors.Join(problems...))

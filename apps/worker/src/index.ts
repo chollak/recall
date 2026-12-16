@@ -1,5 +1,5 @@
 import { createLiveAiProvider } from "@recall/ai";
-import { credentialsSecret, envSchema, parseEnv } from "@recall/core";
+import { credentialsSecret, envSchema, goJobs, parseEnv } from "@recall/core";
 import { fetchICloudContacts } from "@recall/core/contacts";
 import {
   EXTRACT_THOUGHTS_QUEUE,
@@ -54,6 +54,7 @@ const env = parseEnv(
       BETTERSTACK_SOURCE_TOKEN: true,
       BETTERSTACK_INGESTING_HOST: true,
       BETTERSTACK_HEARTBEAT_URL: true,
+      GO_JOBS: true,
     })
     .partial({ TELEGRAM_WEBHOOK_SECRET: true }),
 );
@@ -145,6 +146,10 @@ const sweep = setInterval(() => {
   });
 }, SWEEP_MS);
 
+/** Jobs the Go backend runs now; this worker leaves them alone (GO_JOBS). */
+const handedToGo = goJobs(env.GO_JOBS);
+if (handedToGo.size > 0) logger.info({ jobs: [...handedToGo] }, "jobs handed to the Go backend");
+
 /** Longer than a job's 300 s expiry, so a live job is never taken away from its worker. */
 const STUCK_MS = 10 * 60_000;
 
@@ -157,8 +162,10 @@ async function runSweep() {
   });
   for (const id of ids) await enqueueProcessItem(boss, id);
   if (ids.length) logger.info({ count: ids.length }, "re-queued stale items");
-  const reminded = await deliverDueReminders({ ...deps, sendMessage: deps.sendMessage });
-  if (reminded) logger.info({ count: reminded }, "reminders sent");
+  if (!handedToGo.has("reminders")) {
+    const reminded = await deliverDueReminders({ ...deps, sendMessage: deps.sendMessage });
+    if (reminded) logger.info({ count: reminded }, "reminders sent");
+  }
   const digests = await sendWeeklyDigests(deps);
   if (digests) logger.info({ count: digests }, "weekly digests sent");
   if (contactsBox) {

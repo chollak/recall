@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EnvError, envSchema, parseEnv } from "./env";
+import { EnvError, envSchema, goJobs, parseEnv } from "./env";
 
 const dbOnly = envSchema.pick({ NODE_ENV: true, DATABASE_URL: true });
 
@@ -27,5 +27,12 @@ describe("parseEnv", () => {
     });
     expect(env.BETTERSTACK_SOURCE_TOKEN).toBeUndefined();
     expect(() => parseEnv(withOptional, { DATABASE_URL: "" })).toThrowError(/DATABASE_URL/);
+  });
+});
+
+describe("goJobs", () => {
+  it("reads a comma list and ignores blanks", () => {
+    expect([...goJobs(" reminders, ,brief ")]).toEqual(["reminders", "brief"]);
+    expect(goJobs(undefined).size).toBe(0);
   });
 });

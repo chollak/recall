@@ -35,6 +35,13 @@ func TestLoadReportsEveryProblem(t *testing.T) {
 	}
 }
 
+func TestJobsNeedTheBotToken(t *testing.T) {
+	_, err := Load(env(map[string]string{"DATABASE_URL": "postgres://x/y", "GO_JOBS": "reminders"}))
+	if err == nil || !strings.Contains(err.Error(), "TELEGRAM_BOT_TOKEN") {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestLoadRequiresDatabase(t *testing.T) {
 	if _, err := Load(env(nil)); err == nil || !strings.Contains(err.Error(), "DATABASE_URL is required") {
 		t.Fatalf("expected missing DATABASE_URL, got %v", err)
