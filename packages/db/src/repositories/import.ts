@@ -12,7 +12,7 @@ const messageKey = (i: Pick<ImportInput, "type" | "rawText" | "createdAt">) =>
   `${i.type}|${i.createdAt?.toISOString() ?? ""}|${i.rawText ?? ""}`;
 
 /**
- * Saves imported items as `new`; the worker's sweep queues them for processing.
+ * Saves imported items as `new`; the Go items job picks them up.
  * Links the user already has (same URL) and messages already saved (same type, text and
  * time) are skipped, so importing a file twice is harmless.
  */

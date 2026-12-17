@@ -5,7 +5,6 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./queue": "./src/queue.ts",
     "./extract": "./src/extract.ts",
     "./analyze": "./src/analyze.ts",
     "./chunk": "./src/chunk.ts",
@@ -35,7 +34,6 @@
     "@recall/ai": "workspace:*",
     "@recall/db": "workspace:*",
     "linkedom": "^0.18.15",
-    "pg-boss": "^12.41.0",
     "tsdav": "^2.5.2",
     "zod": "^4.6.7"
   }
