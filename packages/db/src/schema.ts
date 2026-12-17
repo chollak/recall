@@ -545,3 +545,24 @@ export const aiActions = pgTable(
   },
   (t) => [index("ai_actions_user_created_idx").on(t.userId, t.createdAt)],
 );
+
+/**
+ * Personal tokens for the Recall MCP server (other AI apps reading the base). Only the
+ * SHA-256 of the token is kept; the bot shows the token once when it is made.
+ */
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: id(),
+    userId: userRef(),
+    name: text("name").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("api_tokens_hash_uq").on(t.tokenHash),
+    index("api_tokens_user_idx").on(t.userId),
+  ],
+);

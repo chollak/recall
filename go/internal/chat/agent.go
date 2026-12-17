@@ -72,6 +72,11 @@ func AskAgent(ctx context.Context, db *pgxpool.Pool, p ai.Provider, log *slog.Lo
 	return ans, nil
 }
 
+// Tools are the read-only tools over the user's base, for other agents (the MCP server).
+func Tools(db *pgxpool.Pool, p ai.Provider, userID string, now time.Time) []agent.Tool {
+	return (&asker{db: db, ai: p, userID: userID, now: now}).tools()
+}
+
 func (s *asker) tools() []agent.Tool {
 	return []agent.Tool{
 		{Name: "search_notes", Effect: agent.Read, Untrusted: true, Params: queryParams,

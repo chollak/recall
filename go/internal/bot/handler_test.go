@@ -258,3 +258,39 @@ func TestCommandsAndButtons(t *testing.T) {
 		t.Errorf("second undo %q", api.toasts[len(api.toasts)-1])
 	}
 }
+
+func TestMCPCommand(t *testing.T) {
+	db, h, api, user := setup(t)
+	ctx := context.Background()
+	h.Handle(ctx, dm("/mcp"))
+	if api.last() != textMCPUnavailable {
+		t.Errorf("no url: %q", api.last())
+	}
+	h.MCPURL = "https://recall.example/mcp"
+	h.Handle(ctx, dm("/mcp"))
+	first := tokenIn(api.last())
+	h.Handle(ctx, dm("/mcp"))
+	second := tokenIn(api.last())
+	if first == "" || second == "" || first == second || !strings.Contains(api.last(), "https://recall.example/mcp") {
+		t.Fatalf("tokens %q %q in %q", first, second, api.last())
+	}
+	// A new token replaces the old one; «off» turns both off.
+	if u, _ := store.UserByAPIToken(ctx, db, first, time.Now()); u != "" {
+		t.Error("old token still works")
+	}
+	if u, _ := store.UserByAPIToken(ctx, db, second, time.Now()); u != user {
+		t.Errorf("new token user %q", u)
+	}
+	h.Handle(ctx, dm("/mcp off"))
+	if u, _ := store.UserByAPIToken(ctx, db, second, time.Now()); u != "" || api.last() != textMCPOff {
+		t.Errorf("after off: %q %q", u, api.last())
+	}
+}
+
+func tokenIn(text string) string {
+	i := strings.Index(text, store.TokenPrefix)
+	if i < 0 {
+		return ""
+	}
+	return strings.Fields(text[i:])[0]
+}
