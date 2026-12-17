@@ -31,6 +31,13 @@ type Source struct {
 	Title, Body, UserTake string
 }
 
+// Page kinds, as in the topic_kind enum.
+const (
+	KindTopic   = "topic"
+	KindPerson  = "person"
+	KindProject = "project"
+)
+
 // Candidate is an existing page offered to the router.
 type Candidate struct {
 	ID, Title, Summary string
@@ -42,6 +49,7 @@ type Plan struct {
 	Title    string // new page only
 	Summary  string // new page only
 	ParentID string // new page only, "" for top level
+	Kind     string // new page only: KindTopic, KindPerson or KindProject
 	// Thoughts are 1-based numbers in the list given to Route.
 	Thoughts []int
 }
@@ -51,16 +59,18 @@ var routeSystem = fmt.Sprintf(`Ты ведёшь личную вики чело�
 Реши, в какие 1–%d страницы дописать эти мысли.
 - Предпочитай существующие страницы. Новую страницу заводи, только если ни одна не подходит.
 - Название новой страницы — короткое имя темы, 1–4 слова, с большой буквы, например «Service-credit», «Вторые мозги», «Маркетинг». Не утверждение и не предложение.
+- kind новой страницы: "person" — страница об одном конкретном человеке из жизни владельца (название — его имя и фамилия, как в контактах, например «Азиз Каримов»); "project" — проект владельца с целью и результатом (работа, стартап, ремонт, переезд); иначе "topic". Знаменитости и авторы книг — это "topic", не "person".
 - Если новая тема — часть существующей большой темы, укажи её в parent.
 - newSummary — одно предложение, о чём страница.
-- Для существующей страницы newTitle, newSummary и parent — null.
+- Для существующей страницы newTitle, newSummary, parent и kind — null.
 - Мысль может попасть в несколько страниц, но только если она действительно важна для каждой.
 - Бытовые мелочи без темы никуда не дописывай: верни пустой список.
 %s`, MaxPerRecord, prompt.DataRule)
 
 var routeSchema = json.RawMessage(`{"type":"object","additionalProperties":false,"required":["updates"],
 "properties":{"updates":{"type":"array","items":{"type":"object","additionalProperties":false,
-"required":["page","newTitle","newSummary","parent","thoughts"],"properties":{
+"required":["page","newTitle","newSummary","parent","kind","thoughts"],"properties":{
+"kind":{"type":["string","null"],"enum":["topic","person","project",null]},
 "page":{"type":["integer","null"]},"newTitle":{"type":["string","null"]},"newSummary":{"type":["string","null"]},
 "parent":{"type":["integer","null"]},"thoughts":{"type":"array","items":{"type":"integer"}}}}}}}`)
 
@@ -70,6 +80,7 @@ type routeAnswer struct {
 		NewTitle   *string `json:"newTitle"`
 		NewSummary *string `json:"newSummary"`
 		Parent     *int    `json:"parent"`
+		Kind       *string `json:"kind"`
 		Thoughts   []int   `json:"thoughts"`
 	} `json:"updates"`
 }
@@ -136,7 +147,10 @@ func Route(ctx context.Context, p ai.Provider, userID string, thoughts []Source,
 				continue
 			}
 			seen[key] = true
-			plan := Plan{Title: title, Thoughts: nums}
+			plan := Plan{Title: title, Thoughts: nums, Kind: KindTopic}
+			if u.Kind != nil && (*u.Kind == KindPerson || *u.Kind == KindProject) {
+				plan.Kind = *u.Kind
+			}
 			if u.NewSummary != nil {
 				plan.Summary = strings.TrimSpace(*u.NewSummary)
 			}
@@ -226,6 +240,18 @@ type RewriteInput struct {
 	Refs                         []int // Refs[i] is Sources[i]'s citation number
 	OtherTitles                  []string
 	Facts                        []Fact // current facts, numbered from 1
+	Kind                         string // KindPerson and KindProject pages get their own outline
+}
+
+// kindHint shapes a person's or a project's page; a topic page needs none.
+func kindHint(kind string) string {
+	switch kind {
+	case KindPerson:
+		return "Это страница о человеке из жизни владельца. Разделы по мере появления сведений: кто он и как связан с владельцем, работа, договорённости и обещания, что важно помнить при встрече."
+	case KindProject:
+		return "Это страница проекта владельца. Разделы по мере появления сведений: цель и результат, текущее состояние, решения, следующие шаги, люди."
+	}
+	return ""
 }
 
 // RewritePage writes new thoughts into a page, keeping what is there.
@@ -277,7 +303,7 @@ func RewritePage(ctx context.Context, p ai.Provider, in RewriteInput) (Rewrite, 
 	}
 	if err := p.GenerateObject(ctx, ai.ObjectRequest{
 		Call: ai.Call{Purpose: "write_topic", UserID: in.UserID}, Tier: ai.Fast, System: rewriteSystem,
-		Prompt: prompt.Join("Страница: "+in.Title, about, prompt.Fence("page", StripHistory(body)), facts,
+		Prompt: prompt.Join("Страница: "+in.Title, kindHint(in.Kind), about, prompt.Fence("page", StripHistory(body)), facts,
 			"Новые мысли:\n"+prompt.Neutralize(strings.Join(lines, "\n")), others),
 		Schema: rewriteSchema, MaxTokens: 6000,
 	}, &r); err != nil {

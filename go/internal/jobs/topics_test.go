@@ -124,3 +124,63 @@ func TestUpdateTopics(t *testing.T) {
 		t.Errorf("undone body %q", body)
 	}
 }
+
+func TestPersonAndProjectPages(t *testing.T) {
+	db := store.TestPool(t)
+	ctx := context.Background()
+	user := itemsUser(t, db, 885013)
+	tashkent, _ := time.LoadLocation("Asia/Tashkent")
+	y, m, d := time.Now().In(tashkent).Date()
+	now := time.Date(y, m, d, 4, 0, 0, 0, tashkent)
+	for _, q := range []string{`delete from topics where user_id = $1`, `delete from people where user_id = $1`,
+		`update items set topics_at = now() where topics_at is null and $1::uuid is not null`} {
+		if _, err := db.Exec(ctx, q, user); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var aziz, bobur string
+	_ = db.QueryRow(ctx, `insert into people (user_id, name) values ($1, 'Азиз Каримов') returning id`, user).Scan(&aziz)
+	_ = db.QueryRow(ctx, `insert into people (user_id, name) values ($1, 'Бобур Алиев') returning id`, user).Scan(&bobur)
+	// A page written before kinds existed, titled like a person, becomes that person's page.
+	old, err := store.WriteTopic(ctx, db, user, store.TopicWrite{Title: "бобур алиев", Summary: "Друг", Body: "Друг."}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	null := any(nil)
+	recordWithThoughts(t, db, user, "Азиз переходит в банк", "Ремонт: кухня к марту")
+	job := &Topics{DB: db, Log: logx.New(io.Discard, "error", "t"), AI: ai.NewFake().
+		RespondWith("route_topics", map[string]any{"updates": []map[string]any{
+			{"page": null, "newTitle": "Азиз Каримов", "newSummary": "Коллега", "parent": null, "kind": "person", "thoughts": []int{1}},
+			{"page": null, "newTitle": "Ремонт квартиры", "newSummary": "Ремонт", "parent": null, "kind": "project", "thoughts": []int{2}}}}).
+		RespondWith("write_topic", map[string]any{"summary": "Страница", "body": "Текст [1].", "split": nil, "facts": []any{}})}
+	if n, err := job.Run(ctx, now); err != nil || n != 2 {
+		t.Fatalf("written %d, %v", n, err)
+	}
+	kinds := map[string]string{}
+	rows, _ := db.Query(ctx, `select title, kind::text || ':' || coalesce(person_id::text, '') from topics where user_id = $1`, user)
+	for rows.Next() {
+		var title, k string
+		_ = rows.Scan(&title, &k)
+		kinds[title] = k
+	}
+	if kinds["Азиз Каримов"] != "person:"+aziz || kinds["Ремонт квартиры"] != "project:" || kinds[old.Title] != "person:"+bobur {
+		t.Fatalf("kinds %v", kinds)
+	}
+
+	// The same person under another title goes to the page already there.
+	page, _, _ := store.PersonPage(ctx, db, user, aziz)
+	recordWithThoughts(t, db, user, "Азиз любит горы")
+	_, _ = db.Exec(ctx, `update topics set title = 'Азиз' where id = $1`, page.ID)
+	job.AI = ai.NewFake().
+		RespondWith("route_topics", map[string]any{"updates": []map[string]any{
+			{"page": null, "newTitle": "Азиз Каримов", "newSummary": "Коллега", "parent": null, "kind": "person", "thoughts": []int{1}}}}).
+		RespondWith("write_topic", map[string]any{"summary": "Страница", "body": "Текст [1]. Горы [2].", "split": nil, "facts": []any{}})
+	if n, err := job.Run(ctx, now); err != nil || n != 1 {
+		t.Fatalf("written %d, %v", n, err)
+	}
+	var pages int
+	_ = db.QueryRow(ctx, `select count(*) from topics where user_id = $1 and kind = 'person'`, user).Scan(&pages)
+	if pages != 2 {
+		t.Errorf("person pages %d", pages)
+	}
+}
