@@ -92,6 +92,13 @@
       "when": 1797447066735,
       "tag": "0012_ai_actions",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797488574316,
+      "tag": "0013_drop_pgboss",
+      "breakpoints": true
     }
   ]
 }
