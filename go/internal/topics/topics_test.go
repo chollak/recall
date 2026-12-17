@@ -19,7 +19,7 @@ func TestRoute(t *testing.T) {
 		{"page": 2, "newTitle": null, "newSummary": null, "parent": null, "thoughts": []int{2}},
 		{"page": null, "newTitle": "  Скоринг [ИП] ", "newSummary": "Как", "parent": 1, "thoughts": []int{2}},
 		{"page": null, "newTitle": "", "newSummary": null, "parent": null, "thoughts": []int{1}},
-		{"page": 7, "newTitle": "Маркетинг", "newSummary": null, "parent": 9, "thoughts": []int{1}},
+		{"page": 7, "newTitle": "Маркетинг", "newSummary": null, "parent": 9, "kind": "project", "thoughts": []int{1}},
 		{"page": null, "newTitle": "Лишняя", "newSummary": null, "parent": null, "thoughts": []int{1}},
 	}})
 	plans, err := Route(context.Background(), f, "u", []Source{src("a"), src("b")},
@@ -29,8 +29,8 @@ func TestRoute(t *testing.T) {
 	}
 	want := []Plan{
 		{TopicID: "t2", Thoughts: []int{1}},
-		{Title: "Скоринг ИП", Summary: "Как", ParentID: "t1", Thoughts: []int{2}},
-		{Title: "Маркетинг", Thoughts: []int{1}},
+		{Title: "Скоринг ИП", Summary: "Как", ParentID: "t1", Kind: KindTopic, Thoughts: []int{2}},
+		{Title: "Маркетинг", Kind: KindProject, Thoughts: []int{1}},
 	}
 	if !reflect.DeepEqual(plans, want) {
 		t.Errorf("got %+v", plans)

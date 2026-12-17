@@ -15,6 +15,7 @@ import (
 type Topic struct {
 	ID, ParentID, Title, Summary, Body string
 	Revision                           int
+	Kind                               string
 }
 
 // TopicThought is a record's thought on its way into pages.
@@ -26,11 +27,11 @@ type TopicThought struct {
 // ErrTopicConflict: the page changed since it was read.
 var ErrTopicConflict = errors.New("topic changed since it was read")
 
-const topicCols = `id, coalesce(parent_id::text, ''), title, summary, body, revision`
+const topicCols = `id, coalesce(parent_id::text, ''), title, summary, body, revision, kind::text`
 
 func scanTopic(row pgx.Row) (Topic, bool, error) {
 	var t Topic
-	err := row.Scan(&t.ID, &t.ParentID, &t.Title, &t.Summary, &t.Body, &t.Revision)
+	err := row.Scan(&t.ID, &t.ParentID, &t.Title, &t.Summary, &t.Body, &t.Revision, &t.Kind)
 	if err == pgx.ErrNoRows {
 		return Topic{}, false, nil
 	}
@@ -153,6 +154,8 @@ type TopicWrite struct {
 	LinkTitles []string
 	// Facts learned in this write, see FactWrite.
 	Facts []FactWrite
+	// Kind and PersonID are set when a page is created ("" = topic, none); a rewrite keeps them.
+	Kind, PersonID string
 }
 
 // WriteTopic creates or rewrites a page with its new citations and links, in one transaction.
@@ -193,9 +196,10 @@ func WriteTopic(ctx context.Context, db *pgxpool.Pool, userID string, w TopicWri
 				return err
 			}
 		} else {
-			if t, _, err = scanTopic(tx.QueryRow(ctx, `insert into topics (user_id, parent_id, title, summary, body, embedding, written_at)
-				values ($1, $2, $3, $4, $5, $6::vector, $7) returning `+topicCols,
-				userID, parent, title, summary, body, vec, now)); err != nil {
+			if t, _, err = scanTopic(tx.QueryRow(ctx, `insert into topics (user_id, parent_id, title, summary, body, embedding, written_at, kind, person_id)
+				values ($1, $2, $3, $4, $5, $6::vector, $7, coalesce(nullif($8, ''), 'topic')::topic_kind,
+					(select id from people where id::text = nullif($9, '') and user_id = $1)) returning `+topicCols,
+				userID, parent, title, summary, body, vec, now, w.Kind, w.PersonID)); err != nil {
 				return err
 			}
 		}
@@ -237,4 +241,36 @@ func MaxTopicRef(ctx context.Context, db *pgxpool.Pool, topicID string) (int, er
 	var n int
 	err := db.QueryRow(ctx, `select coalesce(max(ref), 0) from topic_sources where topic_id = $1`, topicID).Scan(&n)
 	return n, wrap("max topic ref", err)
+}
+
+// PersonForPage is the one person card named exactly like a page title; ok is false when none
+// or several match, so a page never lands on the wrong person.
+func PersonForPage(ctx context.Context, db *pgxpool.Pool, userID, title string) (string, bool, error) {
+	rows, err := db.Query(ctx, `select id from people where user_id = $1 and lower(name) = lower($2) limit 2`, userID, strings.TrimSpace(title))
+	if err != nil {
+		return "", false, fmt.Errorf("person for page: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(ids) != 1 {
+		return "", false, wrap("person for page", err)
+	}
+	return ids[0], true, nil
+}
+
+// PersonPage is the page about a person card, if there is one.
+func PersonPage(ctx context.Context, db *pgxpool.Pool, userID, personID string) (Topic, bool, error) {
+	t, ok, err := scanTopic(db.QueryRow(ctx, `select `+topicCols+` from topics where user_id = $1 and person_id = $2`, userID, personID))
+	return t, ok, wrap("person page", err)
+}
+
+// LinkPersonPages turns topic pages titled exactly like one person card into that person's page.
+// It catches pages written before pages had kinds. Returns how many pages changed.
+func LinkPersonPages(ctx context.Context, db *pgxpool.Pool, userID string) (int64, error) {
+	tag, err := db.Exec(ctx, `update topics t set kind = 'person', person_id = p.id
+		from people p
+		where t.user_id = $1 and p.user_id = $1 and t.kind = 'topic' and t.person_id is null
+			and lower(t.title) = lower(p.name)
+			and (select count(*) from people q where q.user_id = $1 and lower(q.name) = lower(p.name)) = 1
+			and not exists (select 1 from topics o where o.user_id = $1 and o.person_id = p.id)`, userID)
+	return tag.RowsAffected(), wrap("link person pages", err)
 }

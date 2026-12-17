@@ -72,6 +72,11 @@ func (t *Topics) update(ctx context.Context, ref store.ItemRef, now time.Time) (
 	if len(thoughts) == 0 {
 		return 0, store.MarkItemTopics(ctx, t.DB, ref.UserID, ref.ID)
 	}
+	if n, err := store.LinkPersonPages(ctx, t.DB, ref.UserID); err != nil {
+		return 0, err
+	} else if n > 0 {
+		t.Log.InfoContext(ctx, "pages linked to people", "pages", n)
+	}
 	texts := make([]string, len(thoughts))
 	sources := make([]topics.Source, len(thoughts))
 	for i, th := range thoughts {
@@ -167,6 +172,19 @@ func (t *Topics) apply(ctx context.Context, userID string, plan topics.Plan, pic
 	} else if topic, ok, err = store.FindTopicByTitle(ctx, t.DB, userID, plan.Title); err != nil {
 		return 0, err
 	}
+	personID := ""
+	if !ok && plan.Kind == topics.KindPerson {
+		// A person has one page: a new title for a known person goes to the page already there.
+		var found bool
+		if personID, found, err = store.PersonForPage(ctx, t.DB, userID, plan.Title); err != nil {
+			return 0, err
+		}
+		if found {
+			if topic, ok, err = store.PersonPage(ctx, t.DB, userID, personID); err != nil {
+				return 0, err
+			}
+		}
+	}
 	known := map[int]string{}
 	base := 0
 	var facts []store.TopicFact
@@ -185,7 +203,10 @@ func (t *Topics) apply(ctx context.Context, userID string, plan topics.Plan, pic
 	for _, id := range known {
 		cited[id] = true
 	}
-	in := topics.RewriteInput{UserID: userID}
+	in := topics.RewriteInput{UserID: userID, Kind: plan.Kind}
+	if ok {
+		in.Kind = topic.Kind
+	}
 	newSources := map[string]int{}
 	byRef := map[int]store.TopicThought{}
 	var current []store.TopicFact
@@ -247,6 +268,8 @@ func (t *Topics) apply(ctx context.Context, userID string, plan topics.Plan, pic
 		Embedding: vec, Sources: newSources, LinkTitles: links, Facts: newFacts}
 	if ok {
 		w.ID, w.Revision = topic.ID, topic.Revision
+	} else {
+		w.Kind, w.PersonID = plan.Kind, personID
 	}
 	if topic, err = store.WriteTopic(ctx, t.DB, userID, w, now); err != nil {
 		return 0, err
