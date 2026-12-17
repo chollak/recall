@@ -419,3 +419,25 @@ func cut(s string, n int) string {
 	}
 	return s
 }
+
+// SearchIDs runs the same hybrid search the agent uses and returns the record ids in rank
+// order, for the weekly search check.
+func SearchIDs(ctx context.Context, db *pgxpool.Pool, p ai.Provider, userID, q string) ([]string, error) {
+	vecs, err := p.Embed(ctx, ai.Call{Purpose: "eval_query", UserID: userID}, []string{q})
+	if err != nil {
+		return nil, err
+	}
+	var vec []float32
+	if len(vecs) == 1 {
+		vec = vecs[0]
+	}
+	results, err := search(ctx, db, userID, vec, q)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(results))
+	for i, r := range results {
+		ids[i] = r.item.ID
+	}
+	return ids, nil
+}

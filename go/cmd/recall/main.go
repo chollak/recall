@@ -185,6 +185,11 @@ func buildJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, tg jobs
 			return jobs.IndexBackfill(ctx, deps, now)
 		}})
 	}
+	if enabled["eval"] {
+		list = append(list, jobs.Job{Name: "eval", Run: func(ctx context.Context, now time.Time) (int, error) {
+			return jobs.RunSearchEval(ctx, db, p, log, now)
+		}})
+	}
 	if enabled["people"] {
 		list = append(list, jobs.Job{Name: "people", Run: func(ctx context.Context, now time.Time) (int, error) {
 			return jobs.MergePeople(ctx, db, log, now)
