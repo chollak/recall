@@ -1,6 +1,7 @@
 import {
   countItemsByPara,
   countThoughts,
+  listAiActions,
   listItems,
   listThoughts,
   listUpcomingReminders,
@@ -11,6 +12,8 @@ import { plural } from "@/server/plural";
 import { getBotUsername, getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
 import { splitReminders } from "@/server/today";
+import { ActionList } from "./activity/action-list";
+import { toActionRow } from "./activity/action-view";
 import { ReviewCard } from "./ideas/review-card";
 import { ThoughtCard } from "./ideas/thought-card";
 import { hostOf } from "./ideas/thought-view";
@@ -18,7 +21,10 @@ import { updateReminder } from "./reminder-actions";
 
 export const metadata = { title: "Сегодня · Recall" };
 
-const WEEK_MS = 7 * 86_400_000;
+const DAY_MS = 86_400_000;
+const WEEK_MS = 7 * DAY_MS;
+/** How far back the home page reports what AI changed by itself. */
+const REPORT_MS = 3 * DAY_MS;
 
 const button =
   "min-h-9 rounded-full border border-neutral-300 bg-white px-3.5 text-sm text-neutral-700 transition-colors hover:bg-neutral-100";
@@ -93,14 +99,16 @@ export default async function TodayPage() {
   const user = await requireUser();
   const { db } = getDb();
   const now = new Date();
-  const [counts, thoughtCounts, proposed, resurfaced, reminders, recent] = await Promise.all([
-    countItemsByPara(db, user.id),
-    countThoughts(db, user.id),
-    listThoughts(db, user.id, { status: "proposed", limit: REVIEW_BATCH }),
-    pickThoughtsToResurface(db, user.id, { now, limit: 3 }),
-    listUpcomingReminders(db, user.id, 20),
-    listItems(db, user.id, { limit: 5, since: new Date(now.getTime() - WEEK_MS) }),
-  ]);
+  const [counts, thoughtCounts, proposed, resurfaced, reminders, recent, actions] =
+    await Promise.all([
+      countItemsByPara(db, user.id),
+      countThoughts(db, user.id),
+      listThoughts(db, user.id, { status: "proposed", limit: REVIEW_BATCH }),
+      pickThoughtsToResurface(db, user.id, { now, limit: 3 }),
+      listUpcomingReminders(db, user.id, 20),
+      listItems(db, user.id, { limit: 5, since: new Date(now.getTime() - WEEK_MS) }),
+      listAiActions(db, user.id, { limit: 6, since: new Date(now.getTime() - REPORT_MS) }),
+    ]);
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const heading = now.toLocaleDateString("ru-RU", {
     timeZone: user.timezone,
@@ -153,12 +161,27 @@ export default async function TodayPage() {
       )}
 
       {resurfaced.length > 0 && (
-        <Section title="Вспомнить" hint="Ваши мысли, к которым давно не возвращались.">
+        <Section title="Вспомнить" hint="Мысли, которые пора освежить, пока они не забылись.">
           <ul className="flex flex-col gap-3">
             {resurfaced.map((t) => (
               <ThoughtCard key={t.id} thought={t} timezone={user.timezone} />
             ))}
           </ul>
+        </Section>
+      )}
+
+      {actions.length > 0 && (
+        <Section
+          title="Что ИИ сделал сам"
+          hint="Пока вы спали, Recall навёл порядок. Если что-то не так — отмените."
+        >
+          <ActionList actions={actions.map((a) => toActionRow(a, user.timezone))} />
+          <a
+            href="/activity"
+            className="self-start text-sm text-neutral-500 hover:text-neutral-900"
+          >
+            Все изменения →
+          </a>
         </Section>
       )}
 

@@ -123,3 +123,25 @@ export function recallGoAi(go: RecallGo): AiProvider {
     },
   };
 }
+
+const undoReply = z.object({ summary: z.string() });
+const undoRefused = z.object({ error: z.string() });
+
+export type UndoResult = { ok: true; summary: string } | { ok: false; reason: string };
+
+/** Undoes a change Recall made by itself (an ai_actions row), with the same code as the bot. */
+export async function undoAction(
+  go: RecallGo,
+  userId: string,
+  actionId: string,
+  requestId = newRequestId(),
+): Promise<UndoResult> {
+  const res = await post(go, "/internal/undo", { userId, actionId }, requestId);
+  if (res.status === 404) return { ok: false, reason: "Не нашёл это изменение." };
+  if (res.status === 409) {
+    const body = undoRefused.safeParse(await res.json().catch(() => null));
+    return { ok: false, reason: body.success ? body.data.error : "Отменить уже нельзя." };
+  }
+  if (!res.ok) throw new RecallGoError(`undo failed: HTTP ${res.status}`);
+  return { ok: true, summary: undoReply.parse(await res.json()).summary };
+}

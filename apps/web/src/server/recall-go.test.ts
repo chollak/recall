@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { askRecall, internalToken, RecallGoError, recallGoAi } from "./recall-go";
+import { askRecall, internalToken, RecallGoError, recallGoAi, undoAction } from "./recall-go";
 
 function fakeFetch(status: number, body: unknown) {
   const calls: { url: string; init: RequestInit }[] = [];
@@ -86,5 +86,36 @@ describe("recall-go client", () => {
       texts: ["запрос"],
     });
     await expect(ai.generateText({} as never)).rejects.toThrow(RecallGoError);
+  });
+});
+
+describe("undoAction", () => {
+  const go = (status: number, body: unknown) => {
+    const f = fakeFetch(status, body);
+    return { f, go: { url: "http://go:8081", key: "k", fetch: f.fetch } };
+  };
+
+  it("undoes and returns the summary", async () => {
+    const { f, go: g } = go(200, { summary: "Переписал «Кофе»" });
+    await expect(undoAction(g, user, "a1")).resolves.toEqual({
+      ok: true,
+      summary: "Переписал «Кофе»",
+    });
+    expect(f.calls[0]?.url).toBe("http://go:8081/internal/undo");
+    expect(JSON.parse(String(f.calls[0]?.init.body))).toEqual({ userId: user, actionId: "a1" });
+  });
+
+  it("explains a refusal", async () => {
+    await expect(
+      undoAction(go(409, { error: "Страницу уже поменяли." }).go, user, "a1"),
+    ).resolves.toEqual({ ok: false, reason: "Страницу уже поменяли." });
+    await expect(undoAction(go(404, {}).go, user, "a1")).resolves.toEqual({
+      ok: false,
+      reason: "Не нашёл это изменение.",
+    });
+  });
+
+  it("throws on a server error", async () => {
+    await expect(undoAction(go(500, {}).go, user, "a1")).rejects.toBeInstanceOf(RecallGoError);
   });
 });

@@ -11,6 +11,7 @@ export type NavIcon = (typeof NAV)[number]["icon"];
 
 /** Paths that belong to a section without starting with its href (record pages live in the library). */
 const ALSO: Record<string, readonly string[]> = {
+  "/": ["/activity"],
   "/library": ["/items", "/inbox"],
   "/search": ["/chat"],
   "/ideas": ["/topics"],

@@ -1,5 +1,6 @@
 export { createDb, type Database, type DbHandle } from "./client";
 export * from "./repositories/account";
+export * from "./repositories/ai-actions";
 export * from "./repositories/auth";
 export * from "./repositories/briefs";
 export * from "./repositories/contacts";
