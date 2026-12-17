@@ -8,6 +8,7 @@ import (
 
 	"github.com/chollak/recall/go/internal/ai"
 	"github.com/chollak/recall/go/internal/brief"
+	"github.com/chollak/recall/go/internal/calendar"
 	"github.com/chollak/recall/go/internal/logx"
 	"github.com/chollak/recall/go/internal/store"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -19,7 +20,7 @@ const BriefThoughts = 3
 // SendMorningBriefs sends the brief to every user whose brief hour has come today: old
 // thoughts worth remembering, a question about them, birthdays, and how many new thoughts
 // wait. Nothing to say means no message. A failure releases the day for the next run.
-func SendMorningBriefs(ctx context.Context, db *pgxpool.Pool, p ai.Provider, tg Sender, log *slog.Logger, now time.Time) (int, error) {
+func SendMorningBriefs(ctx context.Context, db *pgxpool.Pool, p ai.Provider, tg Sender, cal *calendar.Source, log *slog.Logger, now time.Time) (int, error) {
 	users, err := store.ListBriefRecipients(ctx, db)
 	if err != nil {
 		return 0, err
@@ -43,7 +44,8 @@ func SendMorningBriefs(ctx context.Context, db *pgxpool.Pool, p ai.Provider, tg 
 		if id == "" {
 			continue
 		}
-		ok, err := sendOneBrief(uctx, db, p, tg, u, loc, day, id, now)
+		meetings := todaysMeetings(uctx, db, cal, log, u, loc, now)
+		ok, err := sendOneBrief(uctx, db, p, tg, u, loc, day, id, meetings, now)
 		if err != nil {
 			log.WarnContext(uctx, "morning brief failed, will retry", "err", err)
 			if relErr := store.ReleaseBrief(uctx, db, u.UserID, id); relErr != nil {
@@ -58,7 +60,28 @@ func SendMorningBriefs(ctx context.Context, db *pgxpool.Pool, p ai.Provider, tg 
 	return sent, nil
 }
 
-func sendOneBrief(ctx context.Context, db *pgxpool.Pool, p ai.Provider, tg Sender, u store.BriefRecipient, loc *time.Location, day, id string, now time.Time) (bool, error) {
+// todaysMeetings reads the person's calendar; a calendar that cannot be read leaves the
+// section out rather than holding up the brief.
+func todaysMeetings(ctx context.Context, db *pgxpool.Pool, cal *calendar.Source, log *slog.Logger, u store.BriefRecipient, loc *time.Location, now time.Time) []brief.Meeting {
+	if cal == nil || u.Calendar == "" {
+		return nil
+	}
+	day, err := cal.Day(ctx, u.Calendar, now, loc)
+	if err != nil {
+		log.WarnContext(ctx, "calendar not read", "err", err)
+		return nil
+	}
+	if len(day) == 0 {
+		return nil
+	}
+	people, err := store.PeopleWithNotes(ctx, db, u.UserID)
+	if err != nil {
+		log.WarnContext(ctx, "people for meetings not read", "err", err)
+	}
+	return brief.Meetings(day, people)
+}
+
+func sendOneBrief(ctx context.Context, db *pgxpool.Pool, p ai.Provider, tg Sender, u store.BriefRecipient, loc *time.Location, day, id string, meetings []brief.Meeting, now time.Time) (bool, error) {
 	thoughts, err := store.PickThoughtsToResurface(ctx, db, u.UserID, now, BriefThoughts)
 	if err != nil {
 		return false, err
@@ -76,7 +99,7 @@ func sendOneBrief(ctx context.Context, db *pgxpool.Pool, p ai.Provider, tg Sende
 	if err := sendReport(ctx, db, tg, u); err != nil {
 		return false, err
 	}
-	if len(thoughts) == 0 && pending == 0 && len(birthdays) == 0 {
+	if len(thoughts) == 0 && pending == 0 && len(birthdays) == 0 && len(meetings) == 0 {
 		return false, store.CompleteBrief(ctx, db, u.UserID, id, "", nil)
 	}
 	profile, err := store.GetProfile(ctx, db, u.UserID)
@@ -88,6 +111,7 @@ func sendOneBrief(ctx context.Context, db *pgxpool.Pool, p ai.Provider, tg Sende
 		Question:  brief.Question(ctx, p, u.UserID, profile, thoughts),
 		Pending:   pending,
 		Birthdays: birthdays,
+		Meetings:  meetings,
 		Loc:       loc,
 	})
 	if _, err := tg.Send(ctx, u.TelegramID, text, nil); err != nil {

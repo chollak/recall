@@ -19,6 +19,7 @@ import (
 	"github.com/chollak/recall/go/internal/ai"
 	"github.com/chollak/recall/go/internal/api"
 	"github.com/chollak/recall/go/internal/bot"
+	"github.com/chollak/recall/go/internal/calendar"
 	"github.com/chollak/recall/go/internal/chat"
 	"github.com/chollak/recall/go/internal/config"
 	"github.com/chollak/recall/go/internal/contacts"
@@ -87,8 +88,13 @@ func run() error {
 			return fmt.Errorf("credentials key: %w", err)
 		}
 	}
+	// The calendar link is a secret like the iCloud password: without the key it stays off.
+	var cal *calendar.Source
+	if box != nil {
+		cal = &calendar.Source{Box: box, Fetch: extract.NewFetcher(false)}
+	}
 	tg := telegram.New(cfg.TelegramToken)
-	list := buildJobs(enabled, db, provider, tg, box, log)
+	list := buildJobs(enabled, db, provider, tg, box, cal, log)
 	if cfg.HeartbeatURL != "" {
 		list = append(list, jobs.Heartbeat(cfg.HeartbeatURL, nil))
 	}
@@ -110,7 +116,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		h := &bot.Handler{DB: db, API: tg, Log: log, Ask: asker(db, provider, log), MCPURL: mcpURL(cfg.BotWebhookURL)}
+		h := &bot.Handler{DB: db, API: tg, Log: log, Ask: asker(db, provider, log), MCPURL: mcpURL(cfg.BotWebhookURL), Calendar: cal}
 		mux.Handle("POST "+path, bot.Webhook(h, cfg.WebhookSecret))
 		// Registering again is harmless; it moves the webhook here if the Node bot had it.
 		if err := tg.SetWebhook(ctx, cfg.BotWebhookURL, cfg.WebhookSecret, bot.AllowedUpdates); err != nil {
@@ -153,7 +159,7 @@ func run() error {
 
 // buildJobs returns the enabled jobs wired to their dependencies.
 // The contacts sync needs the credentials key; without one it stays off, as in Node.
-func buildJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, tg jobs.Sender, box *contacts.SecretBox, log *slog.Logger) []jobs.Job {
+func buildJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, tg jobs.Sender, box *contacts.SecretBox, cal *calendar.Source, log *slog.Logger) []jobs.Job {
 	var list []jobs.Job
 	if enabled["contacts"] && box == nil {
 		log.Warn("contacts job needs CREDENTIALS_KEY; it stays off")
@@ -166,7 +172,7 @@ func buildJobs(enabled map[string]bool, db *pgxpool.Pool, p ai.Provider, tg jobs
 	}
 	if enabled["brief"] {
 		list = append(list, jobs.Job{Name: "brief", Run: func(ctx context.Context, now time.Time) (int, error) {
-			return jobs.SendMorningBriefs(ctx, db, p, tg, log, now)
+			return jobs.SendMorningBriefs(ctx, db, p, tg, cal, log, now)
 		}})
 	}
 	if enabled["digest"] {

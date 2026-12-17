@@ -16,18 +16,20 @@ type BriefRecipient struct {
 	TelegramID int64
 	Timezone   string
 	BriefHour  int
+	// Calendar is the sealed iCal link; "" when no calendar is connected.
+	Calendar string
 }
 
 // ListBriefRecipients returns users with Telegram and the brief turned on, oldest first.
 func ListBriefRecipients(ctx context.Context, db *pgxpool.Pool) ([]BriefRecipient, error) {
-	rows, err := db.Query(ctx, `select id, telegram_id, timezone, brief_hour from users
+	rows, err := db.Query(ctx, `select id, telegram_id, timezone, brief_hour, coalesce(calendar_url, '') from users
 		where telegram_id is not null and brief_enabled order by created_at`)
 	if err != nil {
 		return nil, fmt.Errorf("list brief recipients: %w", err)
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (BriefRecipient, error) {
 		var b BriefRecipient
-		return b, r.Scan(&b.UserID, &b.TelegramID, &b.Timezone, &b.BriefHour)
+		return b, r.Scan(&b.UserID, &b.TelegramID, &b.Timezone, &b.BriefHour, &b.Calendar)
 	})
 }
 
@@ -146,4 +148,23 @@ func GetProfile(ctx context.Context, db *pgxpool.Pool, userID string) (string, e
 		return "", nil
 	}
 	return *p, nil
+}
+
+// PeopleWithNotes are the user's people that have notes, for meeting lines in the brief.
+func PeopleWithNotes(ctx context.Context, db *pgxpool.Pool, userID string) ([]brief.PersonNote, error) {
+	rows, err := db.Query(ctx, `select name, notes from people
+		where user_id = $1 and coalesce(notes, '') <> '' order by updated_at desc limit 1000`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("people with notes: %w", err)
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (brief.PersonNote, error) {
+		var p brief.PersonNote
+		return p, r.Scan(&p.Name, &p.Notes)
+	})
+}
+
+// SetCalendar stores the sealed calendar link, or clears it with "".
+func SetCalendar(ctx context.Context, db *pgxpool.Pool, userID, sealed string) error {
+	_, err := db.Exec(ctx, `update users set calendar_url = nullif($2, '') where id = $1`, userID, sealed)
+	return wrap("set calendar", err)
 }
