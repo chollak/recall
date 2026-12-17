@@ -34,3 +34,10 @@ func MarkActionsReported(ctx context.Context, db *pgxpool.Pool, userID string, i
 	}
 	return nil
 }
+
+// ActionExists says whether the user has this action, undone or not.
+func ActionExists(ctx context.Context, db *pgxpool.Pool, userID, actionID string) (bool, error) {
+	var ok bool
+	err := db.QueryRow(ctx, `select exists (select 1 from ai_actions where id = $1 and user_id = $2)`, actionID, userID).Scan(&ok)
+	return ok, wrap("action exists", err)
+}
