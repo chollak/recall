@@ -2,11 +2,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EMBEDDING_DIMENSIONS } from "../schema";
 import { createTestDb, type TestDb } from "../testing/test-db";
 import { createItem } from "./items";
+import { createPerson } from "./people";
 import { completeItem } from "./processing";
 import { decideThought, saveItemThoughts } from "./thoughts";
 import {
   findSimilarTopics,
   findTopicByTitle,
+  getPersonTopic,
   getTopic,
   listItemsWithoutTopics,
   listThoughtsForTopics,
@@ -236,5 +238,33 @@ describe("topicLintStats", () => {
     expect(nextWeek.stale).toHaveLength(3);
     expect(nextWeek.thin.map((t) => t.id)).toEqual([thin.id]);
     expect(nextWeek.thin.map((t) => t.id)).not.toContain(linked.id);
+  });
+
+  it("finds the page about a person and lists page kinds", async () => {
+    const user = await upsertTelegramUser(handle.db, { telegramId: 7401 });
+    const { person } = await createPerson(handle.db, user.id, {
+      name: "Азиз Каримов",
+      notes: null,
+      howMet: null,
+      knownDirectly: true,
+    });
+    expect(await getPersonTopic(handle.db, user.id, person.id)).toBeUndefined();
+    const page = await writeTopic(handle.db, user.id, {
+      parentId: null,
+      title: "Азиз Каримов",
+      summary: "знакомый",
+      body: "",
+      embedding: [],
+      sources: [],
+      linkTitles: [],
+      kind: "person",
+      personId: person.id,
+    });
+    expect((await getPersonTopic(handle.db, user.id, person.id))?.id).toBe(page.id);
+    const other = await upsertTelegramUser(handle.db, { telegramId: 7402 });
+    expect(await getPersonTopic(handle.db, other.id, person.id)).toBeUndefined();
+    expect(await listTopics(handle.db, user.id)).toMatchObject([
+      { id: page.id, kind: "person", personId: person.id },
+    ]);
   });
 });

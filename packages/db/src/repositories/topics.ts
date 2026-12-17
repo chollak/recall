@@ -26,6 +26,8 @@ export class TopicConflictError extends Error {
 
 export interface TopicListEntry {
   id: string;
+  kind: Topic["kind"];
+  personId: string | null;
   parentId: string | null;
   title: string;
   summary: string;
@@ -38,6 +40,8 @@ export async function listTopics(db: Database, userId: string): Promise<TopicLis
   const rows = await db
     .select({
       id: topics.id,
+      kind: topics.kind,
+      personId: topics.personId,
       parentId: topics.parentId,
       title: topics.title,
       summary: topics.summary,
@@ -61,6 +65,19 @@ export async function getTopic(
     .select()
     .from(topics)
     .where(and(eq(topics.id, id), eq(topics.userId, userId)));
+  return row;
+}
+
+/** The page about a person card, if Recall has written one. */
+export async function getPersonTopic(
+  db: Database,
+  userId: string,
+  personId: string,
+): Promise<Topic | undefined> {
+  const [row] = await db
+    .select()
+    .from(topics)
+    .where(and(eq(topics.userId, userId), eq(topics.personId, personId)));
   return row;
 }
 

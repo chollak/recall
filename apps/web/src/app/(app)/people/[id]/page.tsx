@@ -1,15 +1,19 @@
 import {
   findIntroPath,
   getPerson,
+  getPersonTopic,
   listConnections,
+  listFacts,
   listItemsForPerson,
   listPeople,
 } from "@recall/db";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
 import { Icon } from "../../icons";
+import { factDate } from "../../topics/page-kind";
 import { editPerson, removePerson } from "../actions";
 import { introRequestLink } from "../filter";
 import { PersonManage } from "../person-forms";
@@ -27,12 +31,14 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   const { db } = getDb();
   const person = await getPerson(db, user.id, id.data);
   if (!person) notFound();
-  const [connections, mentions, path, everyone] = await Promise.all([
+  const [connections, mentions, path, everyone, page] = await Promise.all([
     listConnections(db, user.id, person.id),
     listItemsForPerson(db, user.id, person.id, 50),
     person.knownDirectly ? null : findIntroPath(db, user.id, person.id),
     listPeople(db, user.id),
+    getPersonTopic(db, user.id, person.id),
   ]);
+  const facts = page ? (await listFacts(db, user.id, page.id)).current : [];
   const via = path?.[0];
 
   return (
@@ -55,6 +61,32 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
           <p className="mt-1 text-sm text-neutral-600">Как познакомились: {person.howMet}</p>
         )}
       </header>
+
+      {page && (
+        <section className="rounded-2xl border border-neutral-200 bg-white p-4">
+          <h2 className="text-base font-semibold text-neutral-900">Сейчас</h2>
+          {facts.length > 0 ? (
+            <ul className="mt-2 flex flex-col gap-1.5">
+              {facts.slice(0, 5).map((f) => (
+                <li key={f.id} className="flex gap-3">
+                  <span className="w-16 shrink-0 text-xs leading-6 text-neutral-500">
+                    {factDate(f.observedAt, user.timezone)}
+                  </span>
+                  <span className="min-w-0 flex-1">{f.statement}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            page.summary && <p className="mt-1 text-neutral-700">{page.summary}</p>
+          )}
+          <Link
+            href={`/topics/${page.id}`}
+            className="mt-3 inline-block text-sm text-neutral-500 hover:text-neutral-900"
+          >
+            Вся страница и история →
+          </Link>
+        </section>
+      )}
 
       {!person.knownDirectly && (
         <section className="rounded-xl border border-neutral-200 bg-white p-4">

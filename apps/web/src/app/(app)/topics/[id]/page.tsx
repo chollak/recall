@@ -1,27 +1,35 @@
-import { getTopic, listTopicBacklinks, listTopicSources, listTopics } from "@recall/db";
+import { getTopic, listFacts, listTopicBacklinks, listTopicSources, listTopics } from "@recall/db";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
 import { hostOf, shortDate } from "../../ideas/thought-view";
+import { Facts } from "../facts";
+import { KIND_BADGE, stripHistory } from "../page-kind";
 import { TopicBody } from "../topic-body";
 import { breadcrumbs, sourcesLabel } from "../topic-tree";
 
-export const metadata = { title: "Тема · Recall" };
+export const metadata = { title: "Страница · Recall" };
 
 export default async function TopicPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const id = z.uuid().safeParse((await params).id);
   if (!id.success) notFound();
   const { db } = getDb();
-  const [topic, sources, backlinks, all] = await Promise.all([
+  const [topic, sources, backlinks, all, facts] = await Promise.all([
     getTopic(db, user.id, id.data),
     listTopicSources(db, user.id, id.data),
     listTopicBacklinks(db, user.id, id.data),
     listTopics(db, user.id),
+    listFacts(db, user.id, id.data),
   ]);
   if (!topic) notFound();
+  // With facts on file the site shows «Сейчас»/«История» itself, so the text's own copy of
+  // the history is dropped; older pages keep the text as written.
+  const hasFacts = facts.current.length + facts.history.length > 0;
+  const body = hasFacts ? stripHistory(topic.body) : topic.body;
+  const badge = KIND_BADGE[topic.kind];
   const pages = new Map(all.map((t) => [t.title.toLowerCase(), t.id]));
   const trail = breadcrumbs(all, topic.id);
   const children = all.filter((t) => t.parentId === topic.id);
@@ -46,6 +54,17 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
       </nav>
 
       <header>
+        {badge && (
+          <p className="mb-1 text-xs font-medium tracking-wide text-amber-800 uppercase">
+            {topic.kind === "person" && topic.personId ? (
+              <Link href={`/people/${topic.personId}`} className="hover:underline">
+                {badge} · карточка
+              </Link>
+            ) : (
+              badge
+            )}
+          </p>
+        )}
         <h1 className="text-2xl leading-snug font-semibold text-neutral-900">{topic.title}</h1>
         {topic.summary && <p className="mt-2 text-neutral-600">{topic.summary}</p>}
         <p className="mt-2 text-xs text-neutral-500">
@@ -53,11 +72,13 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
         </p>
       </header>
 
-      {topic.body ? (
-        <TopicBody body={topic.body} pages={pages} />
+      {body ? (
+        <TopicBody body={body} pages={pages} />
       ) : (
         <p className="text-neutral-500">Страница пока пустая.</p>
       )}
+
+      <Facts current={facts.current} history={facts.history} timezone={user.timezone} />
 
       {children.length > 0 && (
         <section>

@@ -4,6 +4,7 @@ import { getDb } from "@/server/runtime";
 import { requireUser } from "@/server/session";
 import { IdeasTabs } from "../ideas/ideas-tabs";
 import { shortDate } from "../ideas/thought-view";
+import { groupByKind, KIND_SECTIONS } from "./page-kind";
 import { buildTopicTree, sourcesLabel, type TopicNode } from "./topic-tree";
 
 export const metadata = { title: "Темы · Recall" };
@@ -14,6 +15,9 @@ export default async function TopicsPage() {
   const user = await requireUser();
   const list = await listTopics(getDb().db, user.id);
   const tree = buildTopicTree(list);
+  const groups = groupByKind(tree);
+  // Only label sections once there is more than one kind; a list of topics alone needs no title.
+  const titled = groups.size > 1;
 
   return (
     <div className="flex flex-col gap-5">
@@ -21,8 +25,8 @@ export default async function TopicsPage() {
       <div>
         <h1 className="text-2xl font-semibold text-neutral-900">Темы</h1>
         <p className="mt-1 text-sm text-neutral-500">
-          Конспекты, которые ИИ сам собирает из ваших мыслей. Каждая новая запись дописывает 1–3
-          темы, а у каждого факта есть ссылка на источник.
+          Страницы о темах, людях и проектах. ИИ дописывает их ночью из ваших мыслей, у каждого
+          факта есть дата и источник, а старое уходит в «Историю».
         </p>
       </div>
 
@@ -42,11 +46,20 @@ export default async function TopicsPage() {
           разбираются в фоне, по несколько в минуту.
         </div>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {tree.map((node) => (
-            <TopicCard key={node.id} node={node} timezone={user.timezone} />
-          ))}
-        </ul>
+        KIND_SECTIONS.map(({ kind, title }) => {
+          const nodes = groups.get(kind);
+          if (!nodes) return null;
+          return (
+            <section key={kind} className="flex flex-col gap-3">
+              {titled && <h2 className="text-base font-semibold text-neutral-900">{title}</h2>}
+              <ul className="flex flex-col gap-3">
+                {nodes.map((node) => (
+                  <TopicCard key={node.id} node={node} timezone={user.timezone} />
+                ))}
+              </ul>
+            </section>
+          );
+        })
       )}
     </div>
   );
