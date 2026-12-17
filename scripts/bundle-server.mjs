@@ -1,12 +1,10 @@
-// Bundles the long-running Node services into plain JS, so production runs `node dist/...`
-// instead of pnpm + tsx (each kept ~100 MB of RAM and swap on the VPS).
+// Bundles the database migrations into plain JS, so production runs `node dist/...` instead of
+// pnpm + tsx. The bot and the background jobs are the Go program now.
 // Workspace packages (@recall/*) are inlined; third-party packages stay external and are
 // resolved from node_modules at runtime (pino transports and OpenTelemetry need real files).
 import { build } from "esbuild";
 
 const entries = {
-  "apps/bot/dist/index": "apps/bot/src/index.ts",
-  "apps/worker/dist/index": "apps/worker/src/index.ts",
   "packages/db/dist/migrate": "packages/db/src/migrate.ts",
 };
 

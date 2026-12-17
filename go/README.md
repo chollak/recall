@@ -1,8 +1,7 @@
 # Recall Go backend
 
-One program (`cmd/recall`) that is taking over the bot, the background jobs and the API from
-the Node apps, wave by wave (plan: Recall 2.0 doc, section «Решение 16.12»). The Next.js web
-app stays. Both share one Postgres; the schema and migrations stay in `packages/db` (Drizzle).
+One program (`cmd/recall`): the Telegram bot, every background job and the internal AI API
+the web app calls (plan: Recall 2.0 doc, section «Решение 16.12»). The Next.js web app stays. Both share one Postgres; the schema and migrations stay in `packages/db` (Drizzle).
 
 | Path              | What lives there                                               |
 | ----------------- | -------------------------------------------------------------- |

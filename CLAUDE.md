@@ -6,16 +6,14 @@ a graph of people. Product spec (Russian): https://claude.ai/artifact/JAUQBHr9Wk
 
 ## Layout
 
-| Path                     | What lives there                                                         |
-| ------------------------ | ------------------------------------------------------------------------ |
-| `apps/web`               | Next.js App Router: UI and HTTP API                                      |
-| `apps/bot`               | Telegram bot (grammY, webhook mode)                                      |
-| `apps/worker`            | Background jobs on pg-boss: extraction, summaries, embeddings, reminders |
-| `packages/db`            | Drizzle schema, migrations, repositories. The only place that writes SQL |
-| `packages/ai`            | AI provider interface (OpenAI text, embeddings, speech-to-text) + fake   |
-| `packages/core`          | Business logic with no transport: env, parsing, search, people graph     |
-| `packages/observability` | pino logger, OpenTelemetry, Better Stack                                 |
-| `go`                     | Go backend taking over bot, worker and API wave by wave (`go/README.md`) |
+| Path                     | What lives there                                                            |
+| ------------------------ | --------------------------------------------------------------------------- |
+| `apps/web`               | Next.js App Router: UI and HTTP API                                         |
+| `packages/db`            | Drizzle schema, migrations, repositories. The only place that writes SQL    |
+| `packages/ai`            | AI provider interface (OpenAI text, embeddings, speech-to-text) + fake      |
+| `packages/core`          | Business logic with no transport: env, parsing, search, people graph        |
+| `packages/observability` | pino logger, OpenTelemetry, Better Stack                                    |
+| `go`                     | Go backend: Telegram bot, background jobs, internal AI API (`go/README.md`) |
 
 Apps depend on packages; packages never import apps. `core` may import `db`, `ai`, `observability`.
 
