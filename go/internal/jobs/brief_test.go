@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/chollak/recall/go/internal/ai"
+	"github.com/chollak/recall/go/internal/calendar"
 	"github.com/chollak/recall/go/internal/logx"
 	"github.com/chollak/recall/go/internal/store"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -24,6 +25,9 @@ func briefUser(t *testing.T, db *pgxpool.Pool, telegramID int64, hour int) strin
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(ctx, `delete from briefs where user_id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `delete from thoughts where user_id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -58,7 +62,7 @@ func TestSendMorningBriefs(t *testing.T) {
 	f := ai.NewFake().RespondWith("brief_question", map[string]string{"question": "Где применить?"})
 
 	failing := &fakeSender{fail: true}
-	if _, err := SendMorningBriefs(ctx, db, f, failing, log, now); err != nil {
+	if _, err := SendMorningBriefs(ctx, db, f, failing, nil, log, now); err != nil {
 		t.Fatal(err)
 	}
 	var claims int
@@ -68,7 +72,7 @@ func TestSendMorningBriefs(t *testing.T) {
 	}
 
 	ok := &fakeSender{}
-	if _, err := SendMorningBriefs(ctx, db, f, ok, log, now); err != nil {
+	if _, err := SendMorningBriefs(ctx, db, f, ok, nil, log, now); err != nil {
 		t.Fatal(err)
 	}
 	var mine []string
@@ -101,10 +105,53 @@ func TestSendMorningBriefs(t *testing.T) {
 	}
 
 	again := &fakeSender{}
-	_, _ = SendMorningBriefs(ctx, db, f, again, log, now)
+	_, _ = SendMorningBriefs(ctx, db, f, again, nil, log, now)
 	for _, c := range again.chats {
 		if c == 881001 {
 			t.Fatal("sent twice on one day")
 		}
 	}
+}
+
+type plainBox struct{}
+
+func (plainBox) Seal(s string) string          { return s }
+func (plainBox) Open(s string) (string, error) { return s, nil }
+
+type icsFetch string
+
+func (f icsFetch) Fetch(context.Context, string) (string, error) { return string(f), nil }
+
+func TestMorningBriefMeetings(t *testing.T) {
+	db := store.TestPool(t)
+	ctx := context.Background()
+	log := logx.New(io.Discard, "error", "t")
+	now := time.Date(2031, 5, 6, 5, 30, 0, 0, time.UTC) // 10:30 in Tashkent
+	user := briefUser(t, db, 881010, 10)
+	_, _ = db.Exec(ctx, `delete from people where user_id = $1`, user)
+	_, _ = db.Exec(ctx, `delete from thoughts where user_id = $1`, user)
+	_, _ = db.Exec(ctx, `delete from ai_actions where user_id = $1`, user)
+	if _, err := db.Exec(ctx, `update users set calendar_url = 'https://cal.example/x.ics' where id = $1`, user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `insert into people (user_id, name, notes) values ($1, 'Азиз Каримов', 'PM в банке')`, user); err != nil {
+		t.Fatal(err)
+	}
+	ics := "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Созвон с Азизом\r\n" +
+		"DTSTART;TZID=Asia/Tashkent:20310506T150000\r\nDTEND;TZID=Asia/Tashkent:20310506T160000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+	cal := &calendar.Source{Box: plainBox{}, Fetch: icsFetch(ics)}
+	tg := &fakeSender{}
+	if _, err := SendMorningBriefs(ctx, db, ai.NewFake(), tg, cal, log, now); err != nil {
+		t.Fatal(err)
+	}
+	var mine []string
+	for i, c := range tg.chats {
+		if c == 881010 {
+			mine = append(mine, tg.texts[i])
+		}
+	}
+	if len(mine) != 1 || !strings.Contains(mine[0], "📅 Сегодня:\n— 15:00 Созвон с Азизом\n   Азиз Каримов — PM в банке") {
+		t.Fatalf("got %q", mine)
+	}
+	_, _ = db.Exec(ctx, `update users set calendar_url = null where id = $1`, user)
 }

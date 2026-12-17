@@ -149,6 +149,7 @@ type Input struct {
 	Question  string
 	Pending   int
 	Birthdays []Birthday
+	Meetings  []Meeting
 	Loc       *time.Location
 }
 
@@ -173,6 +174,20 @@ func Compose(in Input) string {
 			lines = append(lines, "Вы тогда сказали: "+*t.UserTake)
 		}
 		lines = append(lines, "("+from+ShortDate(t.CreatedAt, in.Loc)+")")
+		parts = append(parts, strings.Join(lines, "\n"))
+	}
+	if len(in.Meetings) > 0 {
+		lines := []string{"📅 Сегодня:"}
+		for _, m := range in.Meetings {
+			line := "— " + m.Title
+			if m.Time != "" {
+				line = "— " + m.Time + " " + m.Title
+			}
+			lines = append(lines, line)
+			for _, p := range m.People {
+				lines = append(lines, "   "+p)
+			}
+		}
 		parts = append(parts, strings.Join(lines, "\n"))
 	}
 	if len(in.Birthdays) > 0 {

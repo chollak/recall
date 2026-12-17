@@ -65,6 +65,8 @@ export const users = pgTable("users", {
   profile: text("profile"),
   /** When the profile was last rewritten from the user's own notes (or by hand). */
   profileAt: timestamp("profile_at", { withTimezone: true }),
+  /** Secret iCal address of the person's calendar, sealed with the credentials key; null = off. */
+  calendarUrl: text("calendar_url"),
   plan: planEnum("plan").notNull().default("free"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

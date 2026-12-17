@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chollak/recall/go/internal/calendar"
 	"github.com/chollak/recall/go/internal/logx"
 	"github.com/chollak/recall/go/internal/store"
 	"github.com/chollak/recall/go/internal/telegram"
@@ -38,6 +39,8 @@ type Handler struct {
 	Now func() time.Time
 	// MCPURL is the public address of the MCP server; "" turns /mcp off.
 	MCPURL string
+	// Calendar checks and seals a calendar link; nil turns /calendar off.
+	Calendar *calendar.Source
 }
 
 const loginPrefix = "login_"
@@ -275,6 +278,8 @@ func (h *Handler) command(ctx context.Context, userID string, m *Message, name, 
 	case "help":
 		_, err := h.API.Reply(ctx, chat, 0, textHelp)
 		return true, err
+	case "calendar":
+		return true, h.calendar(ctx, userID, chat, arg)
 	case "mcp":
 		return true, h.mcp(ctx, userID, chat, arg)
 	case "ask":
@@ -314,6 +319,46 @@ func (h *Handler) mcp(ctx context.Context, userID string, chat int64, arg string
 	h.Log.InfoContext(ctx, "mcp token created")
 	_, err = h.API.Reply(ctx, chat, 0, textMCPToken(h.MCPURL, token))
 	return err
+}
+
+// calendar connects the person's calendar by its secret iCal link, or «/calendar off».
+func (h *Handler) calendar(ctx context.Context, userID string, chat int64, arg string) error {
+	arg = strings.TrimSpace(arg)
+	reply := func(text string) error {
+		_, err := h.API.Reply(ctx, chat, 0, text)
+		return err
+	}
+	switch {
+	case h.Calendar == nil:
+		return reply(textCalendarUnavailable)
+	case arg == "":
+		return reply(textCalendarUsage)
+	case strings.EqualFold(arg, "off"):
+		if err := store.SetCalendar(ctx, h.DB, userID, ""); err != nil {
+			return err
+		}
+		h.Log.InfoContext(ctx, "calendar disconnected")
+		return reply(textCalendarOff)
+	}
+	owner, err := store.GetOwner(ctx, h.DB, userID)
+	if err != nil {
+		return err
+	}
+	loc, err := time.LoadLocation(owner.Timezone)
+	if err != nil {
+		loc, _ = time.LoadLocation("Asia/Tashkent")
+	}
+	sealed, today, err := h.Calendar.Link(ctx, arg, h.now(), loc)
+	if err != nil {
+		// The link itself is a secret: never log it.
+		h.Log.WarnContext(ctx, "calendar link refused", "bad_link", errors.Is(err, calendar.ErrBadLink))
+		return reply(textCalendarBad)
+	}
+	if err := store.SetCalendar(ctx, h.DB, userID, sealed); err != nil {
+		return err
+	}
+	h.Log.InfoContext(ctx, "calendar connected", "today", today)
+	return reply(textCalendarOn(today))
 }
 
 // answer replies to a question from the base.

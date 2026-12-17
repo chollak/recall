@@ -22,7 +22,7 @@ const (
 // ErrFetch wraps every reason a page could not be read.
 var ErrFetch = errors.New("fetch page")
 
-var textTypes = regexp.MustCompile(`text/html|application/xhtml|text/plain|text/markdown`)
+var textTypes = regexp.MustCompile(`text/html|application/xhtml|text/plain|text/markdown|text/calendar`)
 
 // Fetcher downloads HTML pages and text files with a timeout, a size cap and no access to
 // private networks: the check runs on the address actually dialled, so DNS that points a

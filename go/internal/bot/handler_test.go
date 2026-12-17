@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chollak/recall/go/internal/calendar"
 	"github.com/chollak/recall/go/internal/logx"
 	"github.com/chollak/recall/go/internal/store"
 	"github.com/chollak/recall/go/internal/telegram"
@@ -293,4 +294,45 @@ func tokenIn(text string) string {
 		return ""
 	}
 	return strings.Fields(text[i:])[0]
+}
+
+type rot struct{}
+
+func (rot) Seal(s string) string          { return "x" + s }
+func (rot) Open(s string) (string, error) { return strings.TrimPrefix(s, "x"), nil }
+
+type icsFetch string
+
+func (f icsFetch) Fetch(context.Context, string) (string, error) { return string(f), nil }
+
+func TestCalendarCommand(t *testing.T) {
+	db, h, api, user := setup(t)
+	ctx := context.Background()
+	calendarOf := func() string {
+		var c string
+		_ = db.QueryRow(ctx, `select coalesce(calendar_url,'') from users where id = $1`, user).Scan(&c)
+		return c
+	}
+	h.Handle(ctx, dm("/calendar webcal://cal.example/x.ics"))
+	if api.last() != textCalendarUnavailable {
+		t.Errorf("no source: %q", api.last())
+	}
+	h.Calendar = &calendar.Source{Box: rot{}, Fetch: icsFetch("<html>nope</html>")}
+	h.Handle(ctx, dm("/calendar"))
+	if api.last() != textCalendarUsage {
+		t.Errorf("usage: %q", api.last())
+	}
+	h.Handle(ctx, dm("/calendar webcal://cal.example/x.ics"))
+	if api.last() != textCalendarBad || calendarOf() != "" {
+		t.Errorf("bad feed: %q", api.last())
+	}
+	h.Calendar.Fetch = icsFetch("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n")
+	h.Handle(ctx, dm("/calendar webcal://cal.example/x.ics"))
+	if api.last() != textCalendarOn(0) || calendarOf() != "xhttps://cal.example/x.ics" {
+		t.Errorf("on: %q %q", api.last(), calendarOf())
+	}
+	h.Handle(ctx, dm("/calendar off"))
+	if api.last() != textCalendarOff || calendarOf() != "" {
+		t.Errorf("off: %q %q", api.last(), calendarOf())
+	}
 }
