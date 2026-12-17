@@ -566,3 +566,36 @@ export const apiTokens = pgTable(
     index("api_tokens_user_idx").on(t.userId),
   ],
 );
+
+/**
+ * A fixed set of test questions per user for the weekly search check: each is written by the
+ * model from one record, and search should find that record. Topped up to 40 as the base grows.
+ */
+export const evalQuestions = pgTable(
+  "eval_questions",
+  {
+    id: id(),
+    userId: userRef(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    question: text("question").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("eval_questions_user_item_uq").on(t.userId, t.itemId)],
+);
+
+/** One weekly search check: share of questions whose record came first / in the top 5, and MRR. */
+export const evalRuns = pgTable(
+  "eval_runs",
+  {
+    id: id(),
+    userId: userRef(),
+    questions: integer("questions").notNull(),
+    hitAt1: real("hit_at_1").notNull(),
+    hitAt5: real("hit_at_5").notNull(),
+    mrr: real("mrr").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("eval_runs_user_created_idx").on(t.userId, t.createdAt)],
+);
