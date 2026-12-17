@@ -73,6 +73,35 @@ func TestInternalAPI(t *testing.T) {
 		t.Errorf("unknown purpose: %d", code)
 	}
 
+	// Undo from the web: 200 once, then 409; 409 when the page changed; 404 when unknown.
+	_, _ = db.Exec(ctx, `delete from topics where user_id = $1`, user)
+	_, _ = db.Exec(ctx, `delete from ai_actions where user_id = $1`, user)
+	page, err := store.WriteTopic(ctx, db, user, store.TopicWrite{Title: "Тема", Summary: "s", Body: "Было."}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.WriteTopic(ctx, db, user, store.TopicWrite{ID: page.ID, Revision: page.Revision, Title: "Тема", Summary: "s", Body: "Стало."}, now); err != nil {
+		t.Fatal(err)
+	}
+	var action string
+	_ = db.QueryRow(ctx, `select id from ai_actions where user_id = $1`, user).Scan(&action)
+	undo := `{"userId":"` + user + `","actionId":"` + action + `"}`
+	if code, out := call("/internal/undo", token, undo); code != http.StatusOK || out["summary"] != "Обновил тему «Тема»" {
+		t.Errorf("undo: %d %v", code, out)
+	}
+	if code, out := call("/internal/undo", token, undo); code != http.StatusConflict || out["error"] != "Это уже отменено." {
+		t.Errorf("undo twice: %d %v", code, out)
+	}
+	var stale string
+	_ = db.QueryRow(ctx, `insert into ai_actions (user_id, kind, summary, undo) values ($1, 'update_topic', 'x', $2) returning id`,
+		user, `{"topic_id":"`+page.ID+`","before":1,"after":99}`).Scan(&stale)
+	if code, _ := call("/internal/undo", token, `{"userId":"`+user+`","actionId":"`+stale+`"}`); code != http.StatusConflict {
+		t.Errorf("changed page: %d", code)
+	}
+	if code, _ := call("/internal/undo", token, `{"userId":"`+user+`","actionId":"00000000-0000-4000-8000-00000000abcd"}`); code != http.StatusNotFound {
+		t.Errorf("unknown action: %d", code)
+	}
+
 	// Past the hourly cap the web app gets the wait, not an answer.
 	if _, err := db.Exec(ctx, `insert into ai_calls (user_id, purpose, model, latency_ms, created_at)
 		select $1, 'chat_answer', 'm', 1, $2 from generate_series(1, 30)`, user, now.Add(-30*time.Minute)); err != nil {

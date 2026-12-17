@@ -22,6 +22,7 @@ import (
 	"github.com/chollak/recall/go/internal/ai"
 	"github.com/chollak/recall/go/internal/chat"
 	"github.com/chollak/recall/go/internal/logx"
+	"github.com/chollak/recall/go/internal/store"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -54,6 +55,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /internal/ask", s.ask)
 	mux.HandleFunc("POST /internal/embed", s.embed)
+	mux.HandleFunc("POST /internal/undo", s.undo)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if s.Token == "" || subtle.ConstantTimeCompare([]byte(got), []byte(s.Token)) != 1 {
@@ -150,6 +152,44 @@ func (s *Server) embed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string][][]float32{"embeddings": vecs})
+}
+
+// undo reverses one of the AI's own actions from the web «Что я сделал сам» list, as the
+// bot's «Отменить» button does.
+func (s *Server) undo(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		UserID   string `json:"userId"`
+		ActionID string `json:"actionId"`
+	}
+	if !decode(w, r, &in) || !validUser(w, in.UserID) {
+		return
+	}
+	if !uuidRe.MatchString(in.ActionID) {
+		http.Error(w, "bad actionId", http.StatusBadRequest)
+		return
+	}
+	ctx := logx.With(r.Context(), logx.Fields{UserID: in.UserID})
+	summary, err := store.UndoAction(ctx, s.DB, in.UserID, in.ActionID)
+	switch {
+	case err == nil:
+		s.Log.InfoContext(ctx, "ai action undone from the web", "action_id", in.ActionID)
+		writeJSON(w, http.StatusOK, map[string]string{"summary": summary})
+	case errors.Is(err, store.ErrChangedSince):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "Страница уже изменилась после этого, отменить нельзя."})
+	case errors.Is(err, store.ErrNothingToUndo):
+		exists, xerr := store.ActionExists(ctx, s.DB, in.UserID, in.ActionID)
+		if xerr != nil {
+			s.fail(w, r.WithContext(ctx), "undo lookup failed", xerr)
+			return
+		}
+		if !exists {
+			http.Error(w, "no such action", http.StatusNotFound)
+			return
+		}
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "Это уже отменено."})
+	default:
+		s.fail(w, r.WithContext(ctx), "undo failed", err)
+	}
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
