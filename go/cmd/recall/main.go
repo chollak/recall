@@ -25,6 +25,7 @@ import (
 	"github.com/chollak/recall/go/internal/extract"
 	"github.com/chollak/recall/go/internal/jobs"
 	"github.com/chollak/recall/go/internal/logx"
+	"github.com/chollak/recall/go/internal/mcp"
 	"github.com/chollak/recall/go/internal/store"
 	"github.com/chollak/recall/go/internal/telegram"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -102,12 +103,14 @@ func run() error {
 	}
 
 	mux := routes(db, log)
+	// Other AI apps read the base here, on the same public address as the webhook.
+	mux.Handle("/mcp", &mcp.Server{DB: db, AI: provider, Log: log, Tools: chat.Tools, Now: time.Now})
 	if cfg.GoBot {
 		path, err := webhookPath(cfg.BotWebhookURL)
 		if err != nil {
 			return err
 		}
-		h := &bot.Handler{DB: db, API: tg, Log: log, Ask: asker(db, provider, log)}
+		h := &bot.Handler{DB: db, API: tg, Log: log, Ask: asker(db, provider, log), MCPURL: mcpURL(cfg.BotWebhookURL)}
 		mux.Handle("POST "+path, bot.Webhook(h, cfg.WebhookSecret))
 		// Registering again is harmless; it moves the webhook here if the Node bot had it.
 		if err := tg.SetWebhook(ctx, cfg.BotWebhookURL, cfg.WebhookSecret, bot.AllowedUpdates); err != nil {
@@ -249,6 +252,15 @@ func asker(db *pgxpool.Pool, p ai.Provider, log *slog.Logger) bot.Asker {
 }
 
 // webhookPath is the path part of the webhook URL, where Telegram POSTs updates.
+// mcpURL is the MCP endpoint on the webhook's public host.
+func mcpURL(webhook string) string {
+	u, err := url.Parse(webhook)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host + "/mcp"
+}
+
 func webhookPath(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil {

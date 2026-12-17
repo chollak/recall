@@ -36,6 +36,8 @@ type Handler struct {
 	// Ask answers /ask; nil: /ask says it is unavailable.
 	Ask Asker
 	Now func() time.Time
+	// MCPURL is the public address of the MCP server; "" turns /mcp off.
+	MCPURL string
 }
 
 const loginPrefix = "login_"
@@ -273,6 +275,8 @@ func (h *Handler) command(ctx context.Context, userID string, m *Message, name, 
 	case "help":
 		_, err := h.API.Reply(ctx, chat, 0, textHelp)
 		return true, err
+	case "mcp":
+		return true, h.mcp(ctx, userID, chat, arg)
 	case "ask":
 		if arg == "" {
 			_, err := h.API.Reply(ctx, chat, 0, textAskUsage)
@@ -285,6 +289,31 @@ func (h *Handler) command(ctx context.Context, userID string, m *Message, name, 
 		return true, h.answer(ctx, userID, chat, 0, arg)
 	}
 	return false, nil
+}
+
+// mcp makes a personal token for the MCP server, replacing the previous one; «/mcp off»
+// revokes it.
+func (h *Handler) mcp(ctx context.Context, userID string, chat int64, arg string) error {
+	if h.MCPURL == "" {
+		_, err := h.API.Reply(ctx, chat, 0, textMCPUnavailable)
+		return err
+	}
+	if strings.EqualFold(strings.TrimSpace(arg), "off") {
+		n, err := store.RevokeAPITokens(ctx, h.DB, userID, "mcp")
+		if err != nil {
+			return err
+		}
+		h.Log.InfoContext(ctx, "mcp token revoked", "count", n)
+		_, err = h.API.Reply(ctx, chat, 0, textMCPOff)
+		return err
+	}
+	token, err := store.CreateAPIToken(ctx, h.DB, userID, "mcp")
+	if err != nil {
+		return err
+	}
+	h.Log.InfoContext(ctx, "mcp token created")
+	_, err = h.API.Reply(ctx, chat, 0, textMCPToken(h.MCPURL, token))
+	return err
 }
 
 // answer replies to a question from the base.
