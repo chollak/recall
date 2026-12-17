@@ -366,22 +366,30 @@ export async function findThoughtByTakeItem(
 }
 
 /**
- * Kept thoughts worth bringing back: older than `minAge`, not shown in the last `cooldown`.
- * Thoughts linked to anything saved in the last week come first, then the longest unseen.
+ * Kept thoughts older than two days that are due again, on the same forgetting curve as the
+ * morning brief (go/internal/store.PickThoughtsToResurface): back 3 days after the first
+ * showing, then 6, 12, 24… up to 90 days, twice as long when the person wrote their own take.
+ * Thoughts linked to something saved this week come first, then the most overdue.
  */
 export async function pickThoughtsToResurface(
   db: Database,
   userId: string,
-  options: { now?: Date; limit?: number; minAgeMs?: number; cooldownMs?: number } = {},
+  options: { now?: Date; limit?: number } = {},
 ): Promise<ThoughtView[]> {
   const now = options.now ?? new Date();
-  const { limit = 3, minAgeMs = 2 * 86_400_000, cooldownMs = 7 * 86_400_000 } = options;
+  const limit = options.limit ?? 3;
   // Raw `sql` params skip the column mapping, and postgres-js refuses a Date there.
-  const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
+  const at = now.toISOString();
+  const overdue = sql<number>`(
+    extract(epoch from ${at}::timestamptz - coalesce(${thoughts.lastShownAt}, ${thoughts.createdAt})) / 86400
+    / (least(3 * power(2, greatest(${thoughts.showCount} - 1, 0)), 90)
+       * (case when ${thoughts.userTake} is null then 1 else 2 end))
+  )`;
   const fresh = sql<number>`(
     select count(*) from ${thoughtLinks}
     join ${thoughts} as fresh on fresh.id = ${thoughtLinks.toThoughtId}
-    where ${thoughtLinks.fromThoughtId} = ${thoughts.id} and fresh.created_at >= ${weekAgo.toISOString()}::timestamptz
+    where ${thoughtLinks.fromThoughtId} = ${thoughts.id}
+      and fresh.created_at >= ${at}::timestamptz - interval '7 days'
   )`;
   const rows = await db
     .select(viewColumns)
@@ -391,14 +399,11 @@ export async function pickThoughtsToResurface(
       and(
         eq(thoughts.userId, userId),
         eq(thoughts.status, "kept"),
-        lt(thoughts.createdAt, new Date(now.getTime() - minAgeMs)),
-        or(
-          isNull(thoughts.lastShownAt),
-          lt(thoughts.lastShownAt, new Date(now.getTime() - cooldownMs)),
-        ),
+        lt(thoughts.createdAt, new Date(now.getTime() - 2 * 86_400_000)),
+        or(isNull(thoughts.lastShownAt), sql`${overdue} >= 1`),
       ),
     )
-    .orderBy(desc(fresh), sql`${thoughts.lastShownAt} asc nulls first`, asc(thoughts.createdAt))
+    .orderBy(desc(fresh), desc(overdue), asc(thoughts.createdAt))
     .limit(limit);
   return rows.map(toView);
 }

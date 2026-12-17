@@ -175,6 +175,42 @@ describe("thoughts", () => {
     expect(next.map((t) => t.id)).toEqual([lonely?.id]);
   });
 
+  it("brings a thought back on a forgetting curve, later when the person wrote a take", async () => {
+    const user = await upsertTelegramUser(handle.db, { telegramId: 9006 });
+    const now = new Date();
+    const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
+    const item = await readyItem(user.id, "Кривая");
+    const [once, twice, withTake] = await saveItemThoughts(handle.db, user.id, item.id, [
+      thought("Один показ", axis(60), "kept"),
+      thought("Два показа", axis(70), "kept"),
+      thought("С мнением", axis(80), "kept"),
+    ]);
+    const { thoughts } = await import("../schema");
+    const { eq } = await import("drizzle-orm");
+    await handle.db
+      .update(thoughts)
+      .set({ createdAt: daysAgo(60) })
+      .where(eq(thoughts.userId, user.id));
+    // Shown 4 days ago: due after 3 days on the first round, after 6 on the second,
+    // and after 6 on the first round when the person wrote their own take.
+    const shown = { lastShownAt: daysAgo(4) };
+    await handle.db
+      .update(thoughts)
+      .set({ ...shown, showCount: 1 })
+      .where(eq(thoughts.id, once?.id as string));
+    await handle.db
+      .update(thoughts)
+      .set({ ...shown, showCount: 2 })
+      .where(eq(thoughts.id, twice?.id as string));
+    await handle.db
+      .update(thoughts)
+      .set({ ...shown, showCount: 1, userTake: "согласен" })
+      .where(eq(thoughts.id, withTake?.id as string));
+
+    const picked = await pickThoughtsToResurface(handle.db, user.id, { now, limit: 5 });
+    expect(picked.map((t) => t.title)).toEqual(["Один показ"]);
+  });
+
   it("claims one brief per day and respects the off switch", async () => {
     const user = await upsertTelegramUser(handle.db, { telegramId: 9005 });
     expect(await listBriefRecipients(handle.db)).toContainEqual(
